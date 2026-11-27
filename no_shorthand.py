@@ -7,13 +7,15 @@ Use /set plugins.var.python.no_shorthand.mode block to reject everything.
 Use /set plugins.var.python.no_shorthand.channels "libera.#help,#general"
 to limit checks to specific channels. An empty channels setting checks all
 outgoing targets, including private messages (the original behavior).
+Messages to IRC services (NickServ, ...) and to nick@server targets are never
+checked, so passwords are sent as typed.
 """
 
 import re
 import weechat as w
 
 SCRIPT = "no_shorthand"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Add words here to extend the rule. Only standalone words are matched.
 EXPAND = {
@@ -71,12 +73,21 @@ def normalize_channel(target):
     return target.casefold() if target.startswith(tuple(CHANNEL_PREFIXES)) else ""
 
 
+def is_service(target):
+    """Services and nick@server targets receive credentials: never touch them."""
+    if normalize_channel(target):
+        return False
+    return "@" in target or target.casefold().endswith("serv")
+
+
 def is_selected(server, target):
     """If configured, only enforce on listed channels, not on private messages.
 
     A plain '#channel' applies on all servers. 'server.#channel' matches
     only that server. Channel comparisons are case-insensitive.
     """
+    if is_service(target):
+        return False
     setting = w.config_get_plugin("channels").strip()
     if not setting:
         return True  # Backwards-compatible: no channel restriction.
@@ -175,6 +186,8 @@ def input_return_cb(data, buffer, command):
         if explicit:
             server = explicit.group("server") or server
             targets = explicit.group("target")
+            if targets == "*":  # the current buffer
+                targets = w.buffer_get_string(buffer, "localvar_channel")
             start = explicit.end()
         elif local:
             if w.buffer_get_string(buffer, "localvar_type") != "channel" and w.config_get_plugin("channels").strip():

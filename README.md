@@ -80,6 +80,9 @@ All are under `plugins.var.python.ai.`:
 Checks outgoing messages and notices for standalone shorthand. Clear cases are
 expanded (`u` becomes `you`); ambiguous ones such as `ur` or `2` stop the
 message. The word lists are `EXPAND` and `AMBIGUOUS` at the top of the script.
+Messages to services such as `NickServ` and to `nick@server` targets are never
+checked, so passwords are sent as typed.
+
 Links, backtick-quoted text, multi-letter uppercase words such as `IC` and the
 capital letters `C`, `R` and `B` are left alone.
 
@@ -90,7 +93,7 @@ All are under `plugins.var.python.no_shorthand.`:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `mode` | `expand` | `block` rejects all detected shorthand instead |
-| `channels` | empty | Channels to check; empty = every target, including private messages |
+| `channels` | empty | Channels to check; empty = every target except services, including private messages |
 
 ```
 /set plugins.var.python.no_shorthand.channels "libera.#help,#general"
