@@ -52,7 +52,8 @@ may stay empty if the server needs none. For example:
 /ai clear
 ```
 
-See `/help ai` for all flags.
+See `/help ai` for all flags. After `/ai clear`, answers still in flight are
+shown but not added to the history.
 
 Your questions, the system prompt and recent conversation history are sent to
 the configured API. Buffer lines are sent only with `-b`, `-n` or
