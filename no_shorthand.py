@@ -241,7 +241,7 @@ def outgoing_cb(data, modifier, server, line):
     return match.group("head") + new_body + match.group("end")
 
 
-if w.register(SCRIPT, "OpenAI", VERSION, "MIT", "Enforce IRC shorthand rule", "", ""):
+if w.register(SCRIPT, "szt", VERSION, "MIT", "Enforce IRC shorthand rule", "", ""):
     if not w.config_is_set_plugin("mode"):
         w.config_set_plugin("mode", "expand")  # Other choice: block
     w.config_set_desc_plugin("mode", "expand: fix clear shorthand; block: reject all detected shorthand")
