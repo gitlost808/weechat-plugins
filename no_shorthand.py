@@ -39,17 +39,19 @@ EXPAND = {
 # These are unclear and should not be silently rewritten.
 AMBIGUOUS = {
     "ur": "your / you're",
-    "2": "to / too / two",
-    "4": "for / four",
-    "8": "ate / eight",
 }
 
+# A word counts only when it stands alone, so that r/linux, u.s. or b.txt do
+# not match. IRC formatting codes may surround it.
+FORMATTING = r"\x02\x0f\x11\x16\x1d\x1e\x1f"
+BEFORE = r"(?<![^\s(\[{\"'*" + FORMATTING + "])"
+AFTER = r"(?=[.,!?;:)\]}\"'*\u2026" + FORMATTING + r"\x03]*(?:\s|$))"
 WORDS = re.compile(
-    r"(?<!\w)(?:" + "|".join(
+    BEFORE + "(?:" + "|".join(
         re.escape(word) for word in sorted(
             (*EXPAND, *AMBIGUOUS), key=len, reverse=True
         )
-    ) + r")(?!\w)", re.IGNORECASE
+    ) + ")" + AFTER, re.IGNORECASE
 )
 # Links and backtick-quoted text are references, not ordinary chat words.
 PROTECTED = re.compile(r"(?i)(?:https?://|ftp://|www\.)\S+|`[^`]*`")
@@ -129,11 +131,6 @@ def analyze(message):
         word = match.group(0)
         start, end = match.span()
         if any(start >= left and end <= right for left, right in protected):
-            return word
-        # Don't mistake a decimal or thousands separator for text shorthand.
-        if word in ("2", "4", "8") and end + 1 < len(message) and message[end] in ".," and message[end + 1].isdigit():
-            return word
-        if word in ("2", "4", "8") and start >= 2 and message[start - 1] in ".," and message[start - 2].isdigit():
             return word
         # Uppercase multi-letter initialisms remain legitimate (e.g. IC).
         if len(word) > 1 and word.isupper():

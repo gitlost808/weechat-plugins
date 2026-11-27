@@ -78,8 +78,9 @@ All are under `plugins.var.python.ai.`:
 ## no_shorthand.py
 
 Checks outgoing messages and notices for standalone shorthand. Clear cases are
-expanded (`u` becomes `you`); ambiguous ones such as `ur` or `2` stop the
-message. The word lists are `EXPAND` and `AMBIGUOUS` at the top of the script.
+expanded (`u` becomes `you`); ambiguous ones such as `ur` stop the message.
+A word counts only when it stands alone, optionally with punctuation, so
+`r/linux`, `u.s.` and `b.txt` do not match. The word lists are `EXPAND` and `AMBIGUOUS` at the top of the script.
 Messages to services such as `NickServ` and to `nick@server` targets are never
 checked, so passwords are sent as typed.
 
