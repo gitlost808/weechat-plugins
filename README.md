@@ -84,8 +84,9 @@ A word counts only when it stands alone, optionally with punctuation, so
 `r/linux`, `u.s.` and `b.txt` do not match. The word lists are `EXPAND` and
 `AMBIGUOUS` at the top of the script.
 
-Messages to services such as `NickServ` and to `nick@server` targets are never
-checked, so passwords are sent as typed.
+Private messages to a nick ending in `serv` (such as `NickServ`) or to a
+`nick@server` target are never checked, so passwords sent there arrive as typed.
+Other services, such as QuakeNet's plain `Q`, are checked.
 
 Links, backtick-quoted text, multi-letter uppercase words such as `IC` and the
 capital letters `C`, `R` and `B` are left alone.

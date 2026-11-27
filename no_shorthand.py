@@ -7,8 +7,8 @@ Use /set plugins.var.python.no_shorthand.mode block to reject everything.
 Use /set plugins.var.python.no_shorthand.channels "libera.#help,#general"
 to limit checks to specific channels. An empty channels setting checks all
 outgoing targets, including private messages (the original behavior).
-Messages to IRC services (NickServ, ...) and to nick@server targets are never
-checked, so passwords are sent as typed.
+Private messages to a nick ending in "serv" (NickServ, ...) or to a nick@server
+target are never checked, so passwords sent there arrive as typed.
 """
 
 import re
