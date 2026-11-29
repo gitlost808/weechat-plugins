@@ -111,8 +111,8 @@ the whole message, starting lower case. Only letters take turns, so spaces,
 digits and punctuation do not break the pattern. Links are sent unchanged.
 The text is never run as a command, even when it starts with `/`.
 
-With `no_shorthand.py` loaded, the mocked text is still checked, so a lone `U`
-is expanded and a `uR` stops the message.
+With `no_shorthand.py` loaded, the mocked text is still checked in any case:
+`/mock u there` sends `you ThErE`, and an `ur` stops the message.
 
 ## License
 
