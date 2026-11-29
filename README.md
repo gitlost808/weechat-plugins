@@ -7,6 +7,7 @@ plugin and nothing else.
 | --- | --- |
 | `ai.py` | Ask an OpenAI-compatible API questions and summarize buffers |
 | `no_shorthand.py` | Expand or block SMS-style shorthand in outgoing IRC messages |
+| `mock.py` | Send a message in alternating case |
 
 ## Install
 
@@ -99,9 +100,23 @@ All are under `plugins.var.python.no_shorthand.`:
 A plain `#channel` matches on every server; `server.#channel` matches only that
 server.
 
+## mock.py
+
+```
+/mock make this sound stupid
+```
+
+sends `mAkE tHiS sOuNd StUpId` to the current buffer. The case alternates over
+the whole message, starting lower case. Only letters take turns, so spaces,
+digits and punctuation do not break the pattern. Links are sent unchanged.
+The text is never run as a command, even when it starts with `/`.
+
+With `no_shorthand.py` loaded, the mocked text is still checked, so a lone `U`
+is expanded and a `uR` stops the message.
+
 ## License
 
-Both scripts declare the MIT license.
+All scripts declare the MIT license.
 
 ## Development
 
