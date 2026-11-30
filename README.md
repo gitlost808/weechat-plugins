@@ -8,6 +8,7 @@ plugin and nothing else.
 | `ai.py` | Ask an OpenAI-compatible API questions and summarize buffers |
 | `no_shorthand.py` | Expand or block SMS-style shorthand in outgoing IRC messages |
 | `mock.py` | Send a message in alternating case |
+| `aesthetic.py` | Send a message in a Unicode font style |
 
 ## Install
 
@@ -113,6 +114,43 @@ The text is never run as a command, even when it starts with `/`.
 
 With `no_shorthand.py` loaded, the mocked text is still checked in any case:
 `/mock u there` sends `you ThErE`, and an `ur` stops the message.
+
+## aesthetic.py
+
+```
+/aesthetic vaporwave
+/aesthetic -script hello there
+```
+
+sends `ｖａｐｏｒｗａｖｅ`, then `𝓱𝓮𝓵𝓵𝓸 𝓽𝓱𝓮𝓻𝓮`, to the current buffer.
+
+| Flag | Sample | Replaces |
+| --- | --- | --- |
+| `-wide` (default) | Ａｅｓｔｈｅｔｉｃ　１２３ | all printable ASCII, including spaces |
+| `-bold` | 𝐀𝐞𝐬𝐭𝐡𝐞𝐭𝐢𝐜 𝟏𝟐𝟑 | letters, digits |
+| `-italic` | 𝐴𝑒𝑠𝑡ℎ𝑒𝑡𝑖𝑐 123 | letters |
+| `-bolditalic` | 𝑨𝒆𝒔𝒕𝒉𝒆𝒕𝒊𝒄 123 | letters |
+| `-sans` (bold) | 𝗔𝗲𝘀𝘁𝗵𝗲𝘁𝗶𝗰 𝟭𝟮𝟯 | letters, digits |
+| `-script` (bold) | 𝓐𝓮𝓼𝓽𝓱𝓮𝓽𝓲𝓬 123 | letters |
+| `-fraktur` (bold) | 𝕬𝖊𝖘𝖙𝖍𝖊𝖙𝖎𝖈 123 | letters |
+| `-double` | 𝔸𝕖𝕤𝕥𝕙𝕖𝕥𝕚𝕔 𝟙𝟚𝟛 | letters, digits |
+| `-mono` | 𝙰𝚎𝚜𝚝𝚑𝚎𝚝𝚒𝚌 𝟷𝟸𝟹 | letters, digits |
+| `-smallcaps` | Aᴇꜱᴛʜᴇᴛɪᴄ 123 | lower-case letters except `x` |
+| `-circled` | Ⓐⓔⓢⓣⓗⓔⓣⓘⓒ ①②③ | letters, digits |
+
+`/aesthetic -list` shows the samples in WeeChat without sending anything. Use
+`--` before text that starts like a flag: `/aesthetic -- -so cool`.
+
+Links and IRC color codes are sent unchanged, and the text is never run as a
+command. How a style looks, or whether it shows at all, depends on the reader's
+font. Screen readers and searches may not recognize styled letters.
+
+Styled characters take 3 or 4 bytes each, so WeeChat splits long messages
+sooner. `-wide` text may be split in the middle of a word.
+
+With `no_shorthand.py` loaded, only characters left in plain ASCII are checked:
+`/aesthetic u r` is sent, while `/aesthetic -script u 2` is stopped because of
+the `2`.
 
 ## License
 
