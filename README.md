@@ -145,7 +145,7 @@ Links and IRC color codes are sent unchanged, and the text is never run as a
 command. How a style looks, or whether it shows at all, depends on the reader's
 font. Screen readers and searches may not recognize styled letters.
 
-Styled characters take 3 or 4 bytes each, so WeeChat splits long messages
+Styled characters take 2 to 4 bytes each, so WeeChat splits long messages
 sooner. `-wide` text may be split in the middle of a word.
 
 With `no_shorthand.py` loaded, only characters left in plain ASCII are checked:
