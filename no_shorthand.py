@@ -7,13 +7,15 @@ Use /set plugins.var.python.no_shorthand.mode block to reject everything.
 Use /set plugins.var.python.no_shorthand.channels "libera.#help,#general"
 to limit checks to specific channels. An empty channels setting checks all
 outgoing targets, including private messages (the original behavior).
+Private messages to a nick ending in "serv" (NickServ, ...) or to a nick@server
+target are never checked, so passwords sent there arrive as typed.
 """
 
 import re
 import weechat as w
 
 SCRIPT = "no_shorthand"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Add words here to extend the rule. Only standalone words are matched.
 EXPAND = {
@@ -37,17 +39,19 @@ EXPAND = {
 # These are unclear and should not be silently rewritten.
 AMBIGUOUS = {
     "ur": "your / you're",
-    "2": "to / too / two",
-    "4": "for / four",
-    "8": "ate / eight",
 }
 
+# A word counts only when it stands alone, so that r/linux, u.s. or b.txt do
+# not match. IRC formatting codes may surround it.
+FORMATTING = r"\x02\x0f\x11\x16\x1d\x1e\x1f"
+BEFORE = r"(?<![^\s(\[{\"'*" + FORMATTING + "])"
+AFTER = r"(?=[.,!?;:)\]}\"'*\u2026" + FORMATTING + r"\x03]*(?:\s|$))"
 WORDS = re.compile(
-    r"(?<!\w)(?:" + "|".join(
+    BEFORE + "(?:" + "|".join(
         re.escape(word) for word in sorted(
             (*EXPAND, *AMBIGUOUS), key=len, reverse=True
         )
-    ) + r")(?!\w)", re.IGNORECASE
+    ) + ")" + AFTER, re.IGNORECASE
 )
 # Links and backtick-quoted text are references, not ordinary chat words.
 PROTECTED = re.compile(r"(?i)(?:https?://|ftp://|www\.)\S+|`[^`]*`")
@@ -71,12 +75,21 @@ def normalize_channel(target):
     return target.casefold() if target.startswith(tuple(CHANNEL_PREFIXES)) else ""
 
 
+def is_service(target):
+    """Services and nick@server targets receive credentials: never touch them."""
+    if normalize_channel(target):
+        return False
+    return "@" in target or target.casefold().endswith("serv")
+
+
 def is_selected(server, target):
     """If configured, only enforce on listed channels, not on private messages.
 
     A plain '#channel' applies on all servers. 'server.#channel' matches
     only that server. Channel comparisons are case-insensitive.
     """
+    if is_service(target):
+        return False
     setting = w.config_get_plugin("channels").strip()
     if not setting:
         return True  # Backwards-compatible: no channel restriction.
@@ -118,11 +131,6 @@ def analyze(message):
         word = match.group(0)
         start, end = match.span()
         if any(start >= left and end <= right for left, right in protected):
-            return word
-        # Don't mistake a decimal or thousands separator for text shorthand.
-        if word in ("2", "4", "8") and end + 1 < len(message) and message[end] in ".," and message[end + 1].isdigit():
-            return word
-        if word in ("2", "4", "8") and start >= 2 and message[start - 1] in ".," and message[start - 2].isdigit():
             return word
         # Uppercase multi-letter initialisms remain legitimate (e.g. IC).
         if len(word) > 1 and word.isupper():
@@ -175,6 +183,8 @@ def input_return_cb(data, buffer, command):
         if explicit:
             server = explicit.group("server") or server
             targets = explicit.group("target")
+            if targets == "*":  # the current buffer
+                targets = w.buffer_get_string(buffer, "localvar_channel")
             start = explicit.end()
         elif local:
             if w.buffer_get_string(buffer, "localvar_type") != "channel" and w.config_get_plugin("channels").strip():
@@ -231,7 +241,7 @@ def outgoing_cb(data, modifier, server, line):
     return match.group("head") + new_body + match.group("end")
 
 
-if w.register(SCRIPT, "OpenAI", VERSION, "MIT", "Enforce IRC shorthand rule", "", ""):
+if w.register(SCRIPT, "szt", VERSION, "MIT", "Enforce IRC shorthand rule", "", ""):
     if not w.config_is_set_plugin("mode"):
         w.config_set_plugin("mode", "expand")  # Other choice: block
     w.config_set_desc_plugin("mode", "expand: fix clear shorthand; block: reject all detected shorthand")

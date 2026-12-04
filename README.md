@@ -54,7 +54,8 @@ may stay empty if the server needs none. For example:
 /ai clear
 ```
 
-See `/help ai` for all flags.
+See `/help ai` for all flags. After `/ai clear`, answers still in flight are
+shown but not added to the history.
 
 Your questions, the system prompt and recent conversation history are sent to
 the configured API. Buffer lines are sent only with `-b`, `-n` or
@@ -80,8 +81,15 @@ All are under `plugins.var.python.ai.`:
 ## no_shorthand.py
 
 Checks outgoing messages and notices for standalone shorthand. Clear cases are
-expanded (`u` becomes `you`); ambiguous ones such as `ur` or `2` stop the
-message. The word lists are `EXPAND` and `AMBIGUOUS` at the top of the script.
+expanded (`u` becomes `you`); ambiguous ones such as `ur` stop the message.
+A word counts only when it stands alone, optionally with punctuation, so
+`r/linux`, `u.s.` and `b.txt` do not match. The word lists are `EXPAND` and
+`AMBIGUOUS` at the top of the script.
+
+Private messages to a nick ending in `serv` (such as `NickServ`) or to a
+`nick@server` target are never checked, so passwords sent there arrive as typed.
+Other services, such as QuakeNet's plain `Q`, are checked.
+
 Links, backtick-quoted text, multi-letter uppercase words such as `IC` and the
 capital letters `C`, `R` and `B` are left alone.
 
@@ -92,7 +100,7 @@ All are under `plugins.var.python.no_shorthand.`:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `mode` | `expand` | `block` rejects all detected shorthand instead |
-| `channels` | empty | Channels to check; empty = every target, including private messages |
+| `channels` | empty | Channels to check; empty = every target except services, including private messages |
 
 ```
 /set plugins.var.python.no_shorthand.channels "libera.#help,#general"
