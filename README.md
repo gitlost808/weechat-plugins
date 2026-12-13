@@ -9,6 +9,7 @@ plugin and nothing else.
 | `no_shorthand.py` | Expand or block SMS-style shorthand in outgoing IRC messages |
 | `mock.py` | Send a message in alternating case |
 | `aesthetic.py` | Send a message in a Unicode font style |
+| `emote.py` | Send an emoticon such as `¯\_(ツ)_/¯` by name |
 
 ## Install
 
@@ -151,6 +152,59 @@ sooner. `-wide` text may be split in the middle of a word.
 With `no_shorthand.py` loaded, only characters left in plain ASCII are checked:
 `/aesthetic u r` is sent, while `/aesthetic -script u 2` is stopped because of
 the `2`.
+
+## emote.py
+
+```
+/emote shrug
+/emote tableflip mondays
+```
+
+sends `¯\_(ツ)_/¯`, then `mondays (╯°□°)╯︵ ┻━┻`, to the current buffer. Text
+goes before the emoticon. The text is never run as a command, even when it
+starts with `/`.
+
+| Name | Emoticon |
+| --- | --- |
+| `shrug` | ¯\\\_(ツ)\_/¯ |
+| `tableflip` | (╯°□°)╯︵ ┻━┻ |
+| `rageflip` | (ノಠ益ಠ)ノ彡┻━┻ |
+| `unflip` | ┬─┬ノ( º \_ ºノ) |
+| `lenny` | ( ͡° ͜ʖ ͡°) |
+| `disapproval` | ಠ\_ಠ |
+| `why` | ლ(ಠ\_ಠლ) |
+| `facepalm` | (－‸ლ) |
+| `yay` | \\o/ |
+| `wave` | o/ |
+| `sparkles` | (ﾉ◕ヮ◕)ﾉ\*:･ﾟ✧ |
+| `dealwithit` | (•\_•) ( •\_•)>⌐■-■ (⌐■\_■) |
+| `bear` | ʕ•ᴥ•ʔ |
+| `hug` | (づ｡◕‿‿◕｡)づ |
+| `gimme` | ༼ つ ◕\_◕ ༽つ |
+| `donger` | ヽ༼ຈل͜ຈ༽ﾉ |
+| `fight` | (ง'̀-'́)ง |
+| `flex` | ᕦ(ò\_óˇ)ᕤ |
+| `run` | ᕕ( ᐛ )ᕗ |
+| `dance` | ┏(・o・)┛♪┗ (・o・) ┓ |
+| `cry` | (╥﹏╥) |
+| `sad` | (.\_.) |
+| `whatever` | ┐(￣ヘ￣)┌ |
+| `love` | (♥‿♥) |
+| `cute` | (｡◕‿◕｡) |
+
+`/emote -list` shows them in WeeChat without sending anything. The list is
+`EMOTES` at the top of the script. How a face looks depends on the reader's
+font.
+
+For a shorter command, add an alias:
+
+```
+/alias add shrug /emote shrug
+```
+
+With `no_shorthand.py` loaded, no emoticon is changed or blocked, but text
+before it is still checked: `/emote lenny u there` sends
+`you there ( ͡° ͜ʖ ͡°)`.
 
 ## License
 
