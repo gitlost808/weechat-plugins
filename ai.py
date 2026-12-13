@@ -45,7 +45,10 @@ FLAG_RE = re.compile(r"\s*(-[bnf])\s+(\"[^\"]*\"|'[^']*'|\S+)")
 
 # conversation context: list of {"role": ..., "content": ...}
 history = []
-# in-flight requests: request id -> {"user_message": ...} for /ai ask or
+# bumped by /ai clear: answers to older questions stay out of the history
+generation = 0
+# in-flight requests: request id -> {"user_message": ..., "generation": ...}
+# for /ai ask or
 # {"summary_buffer": <full name>} for /ai summarize
 pending = {}
 next_request_id = 0
@@ -310,7 +313,8 @@ def ask(args, source_buffer):
     max_history = opt_int("max_history")
     messages = (history[-max_history:] if max_history else []) \
         + [user_message]
-    send_request(messages, {"user_message": user_message}, buffer)
+    request = {"user_message": user_message, "generation": generation}
+    send_request(messages, request, buffer)
 
 
 def summarize(args, buffer):
@@ -381,13 +385,16 @@ def url_cb(data, url, options, output):
     else:
         print_lines(get_buffer(), weechat.color("chat_nick_other") + "ai\t",
                     answer)
-        history.append(request["user_message"])
-        history.append({"role": "assistant", "content": answer})
-        del history[:-opt_int("max_history") or len(history)]
+        if request["generation"] == generation:
+            history.append(request["user_message"])
+            history.append({"role": "assistant", "content": answer})
+            del history[:-opt_int("max_history") or len(history)]
     return weechat.WEECHAT_RC_OK
 
 
 def ai_command_cb(data, buffer, args):
+    global generation
+
     action, _, rest = args.strip().partition(" ")
     if not action:
         weechat.buffer_set(get_buffer(), "display", "1")
@@ -397,6 +404,7 @@ def ai_command_cb(data, buffer, args):
         summarize(rest, buffer)
     elif action == "clear":
         del history[:]
+        generation += 1
         weechat.prnt(get_buffer(), "%sconversation cleared"
                      % weechat.prefix("network"))
     else:
@@ -426,7 +434,7 @@ def config_cb(data, option, value):
     return weechat.WEECHAT_RC_OK
 
 
-if weechat.register("ai", "szt", "0.3.0", "MIT",
+if weechat.register("ai", "szt", "0.3.1", "MIT",
                     "Ask an AI (OpenAI-compatible API) questions", "", ""):
     for name, (default, description) in OPTIONS.items():
         if not weechat.config_is_set_plugin(name):
