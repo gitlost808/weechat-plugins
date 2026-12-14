@@ -64,6 +64,43 @@ the configured API. Buffer lines are sent only with `-b`, `-n` or
 in the history, so it is sent again with follow-up questions until `/ai clear`
 or `max_history` drops it.
 
+### Configuring WeeChat with the AI
+
+```
+/ai config hide join and part messages in big channels
+/ai apply          (or: /ai apply 2, /ai apply 1 3)
+/ai undo
+/ai reject
+```
+
+`/ai config` lets the model look up real WeeChat options and command help
+through tool calling (it needs an API that supports tools, as OpenAI does), then
+propose commands. It cannot run anything: proposals are listed with numbers and
+only `/ai apply` runs them. Set `config_tools` to `off` for servers without tool
+calling: matching options are then attached to the request and commands are read
+from a fenced block in the answer.
+
+Proposals are checked first and again on apply:
+
+- only `/set`, `/unset`, `/key`, `/filter`, `/bar`, `/alias`, `/proxy` and
+  `/color` are allowed, one command per line, no `;`
+- `/set` and `/unset` need an existing option and a value of the right type
+  and range
+- options holding secrets (passwords, keys, tokens, server `command`) cannot
+  be set, and `plugins.var.python.ai.*`, `weechat.plugin.*`, `script.*`,
+  `sec.*` and `weechat.startup.command_*` cannot be changed
+
+`/ai undo` restores the options changed by the last `/ai apply` (not
+`/key`, `/filter`, `/bar`, `/alias`, ...). Changes are written to disk on exit
+or with `/save`.
+
+What is sent: your request, the config prompt, the WeeChat version, and the
+names, values, defaults and descriptions of the options and commands the model
+looks up. Values of options that look secret (password, token, key, server
+`command`, ...) are replaced by `(hidden)`; references like `${sec.data.x}` are
+shown. Tool results are not kept in the history, only your request, the final
+answer and a note of what you applied.
+
 ### Options
 
 All are under `plugins.var.python.ai.`:
@@ -78,6 +115,9 @@ All are under `plugins.var.python.ai.`:
 | `max_history` | `20` | Previous messages sent with `/ai ask`; 0 = none |
 | `context_lines` | `50` | Default line count for buffer context and summaries |
 | `summary_prompt` | see `/set` | Instruction used by `/ai summarize` |
+| `config_prompt` | see `/set` | System prompt of `/ai config` |
+| `config_tools` | `on` | `off` for servers without tool calling |
+| `config_max_rounds` | `5` | Most tool-calling rounds per `/ai config` request |
 
 ## no_shorthand.py
 
