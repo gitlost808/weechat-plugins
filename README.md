@@ -118,6 +118,13 @@ All are under `plugins.var.python.ai.`:
 | `config_prompt` | see `/set` | System prompt of `/ai config` |
 | `config_tools` | `on` | `off` for servers without tool calling |
 | `config_max_rounds` | `5` | Most tool-calling rounds per `/ai config` request |
+| `config_reasoning_effort` | empty | `reasoning_effort` sent with `/ai config` requests (e.g. `none`) |
+
+Some OpenAI models refuse function tools together with reasoning on the chat
+completions endpoint ("Function tools with reasoning_effort are not supported
+..."). When that happens `/ai config` retries once with `reasoning_effort` set
+to `none` and keeps doing so until WeeChat restarts or the script reloads. Set
+`config_reasoning_effort` to send a value from the start.
 
 ## no_shorthand.py
 

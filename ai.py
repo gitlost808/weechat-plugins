@@ -45,6 +45,10 @@ OPTIONS = {
                            "are attached to the request instead"),
     "config_max_rounds": ("5", "most tool-calling rounds per /ai config "
                                "request"),
+    "config_reasoning_effort": ("", "reasoning_effort sent with /ai config "
+                                    "requests, e.g. none; empty = not sent "
+                                    "until the API refuses tools together "
+                                    "with reasoning, then none"),
 }
 
 # files attached with -f are cut off after this many characters
@@ -117,6 +121,8 @@ generation = 0
 # {"summary_buffer": <full name>} for /ai summarize
 pending = {}
 next_request_id = 0
+# set when the API said tools can't be used with reasoning (see url_cb)
+reasoning_refused = False
 # commands proposed by /ai config: {"command", "explanation", "applied"}
 proposals = []
 # one list of commands per /ai apply, each undoing it: (description, command)
@@ -315,6 +321,14 @@ def collect_context(buffer_names, files, lines, source_buffer):
     return [block for block, _ in contexts], [note for _, note in contexts]
 
 
+def reasoning_param():
+    """reasoning_effort for tool requests: the option, else none once the
+    API has refused tools together with reasoning."""
+    effort = opt("config_reasoning_effort").strip() or (
+        "none" if reasoning_refused else "")
+    return {"reasoning_effort": effort} if effort else {}
+
+
 def send_request(messages, request, error_buffer, error_tags="",
                  system=None, tools=None):
     """Send messages (after the system prompt); url_cb gets `request`.
@@ -350,7 +364,7 @@ def send_request(messages, request, error_buffer, error_tags="",
         {"post": "1",
          "postfields": json.dumps(dict(
              {"model": opt("model"), "messages": messages},
-             **({"tools": tools} if tools else {}))),
+             **(dict(tools=tools, **reasoning_param()) if tools else {}))),
          "httpheader": "\n".join(headers)},
         opt_int("timeout") * 1000,
         "url_cb",
@@ -445,6 +459,8 @@ def parse_response(output):
 
 
 def url_cb(data, url, options, output):
+    global reasoning_refused
+
     request = pending.pop(data, None)
     if request is None:
         # request was discarded (ai buffer closed meanwhile)
@@ -452,7 +468,18 @@ def url_cb(data, url, options, output):
     update_title()
     if request.get("config"):
         message, error = parse_message(output)
-        if error:
+        lowered = (error or "").lower()
+        if ("reasoning" in lowered and "tool" in lowered
+                and not reasoning_refused
+                and not opt("config_reasoning_effort").strip()):
+            # e.g. "Function tools with reasoning_effort are not supported
+            # for <model> in /v1/chat/completions": retry without reasoning
+            reasoning_refused = True
+            print_lines(get_buffer(), " \t" + weechat.color("darkgray"),
+                        "the API refuses tools together with reasoning, "
+                        "retrying with reasoning_effort none")
+            send_config(request)
+        elif error:
             print_error(get_buffer(), error)
         else:
             config_reply(request, message)
@@ -902,7 +929,7 @@ def config_cb(data, option, value):
     return weechat.WEECHAT_RC_OK
 
 
-if weechat.register("ai", "szt", "0.4.0", "MIT",
+if weechat.register("ai", "szt", "0.4.1", "MIT",
                     "Ask an AI (OpenAI-compatible API) questions, let it help configure WeeChat", "", ""):
     for name, (default, description) in OPTIONS.items():
         if not weechat.config_is_set_plugin(name):
