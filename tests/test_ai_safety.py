@@ -312,13 +312,15 @@ class CheckTriggers(Base):
 
     def test_harmless_triggers_pass(self):
         for text in ('/trigger add t signal buffer_opened "" "" "/print hi"',
-                     '/trigger addoff t modifier weechat_print "" "" ""',
+                     '/trigger addoff t hsignal irc_redirection "" "" ""',
                      '/trigger addreplace t print * "" "" "/buffer 1"',
                      '/trigger add t line "" "" "s/a/b/"',
                      '/trigger add t config weechat.look.* "" "" '
                      '"/print ${tg_option}"',
                      '/trigger add t signal irc_pv "" "" '
-                     '"/msg ${tg_nick} hello"',
+                     '"/print ${tg_nick} wrote ${tg_message}"',
+                     '/trigger add t signal x "" "" "/hotlist clear"',
+                     '/trigger add t signal x "" "" "/window 2"',
                      '/trigger add t signal x',
                      '/trigger set t hook signal',
                      '/trigger set t command "/print x"',
@@ -343,6 +345,46 @@ class CheckTriggers(Base):
             text = '/trigger set t command "%s"' % command
             self.assertIn("may not run", refusal(text), text)
 
+    def test_a_trigger_cannot_send_join_or_part(self):
+        # the event data in the command is chosen by whoever sent it
+        for command in ("/msg ${tg_nick} hi", "/notice a b", "/query a",
+                        "/me waves", "/join ${tg_message}", "/part",
+                        "/quote privmsg a b", "/topic x", "/kick a",
+                        "/mode +o a", "/nick x", "/away x", "/invite a",
+                        "/whois a", "/list", "/names", "/layout save",
+                        "/close"):
+            text = '/trigger add t signal x "" "" "%s"' % command
+            self.assertIn("may not run", refusal(text), command)
+
+    def test_buffer_commands_that_close_move_or_merge_are_refused(self):
+        for command in ("/buffer close", "/buffer closeall", "/buffer merge 1",
+                        "/buffer unmerge", "/buffer move 3", "/buffer swap 1",
+                        "/buffer renumber", "/buffer hide", "/buffer cycle a",
+                        "/BUFFER CLOSE"):
+            self.assertIn("may not run /buffer", refusal(
+                '/trigger add t signal x "" "" "%s"' % command), command)
+        for command in ("/buffer 1", "/buffer irc.libera.#chan",
+                        "/buffer +1", "/buffer clear"):
+            self.assertTrue(allowed(
+                '/trigger add t signal x "" "" "%s"' % command), command)
+
+    def test_buffer_and_window_take_no_expressions_from_the_event(self):
+        # "/buffer ${tg_message}" lets the sender pick the subcommand
+        for command in ("/buffer ${tg_message}", "/window ${tg_message}",
+                        "/buffer ${if:1==1?close:1}"):
+            self.assertIn("may not use ${...}", refusal(
+                '/trigger add t signal x "" "" "%s"' % command), command)
+            self.assertIn("may not use ${...}", refusal(
+                '/trigger set t command "%s"' % command), command)
+
+    def test_the_modifier_hook_is_refused(self):
+        # on irc_out1_privmsg and the like its regex rewrites what you send
+        for text in ('/trigger add t modifier irc_out1_privmsg "" "/a/b/"',
+                     '/trigger addoff t modifier irc_in2_privmsg',
+                     '/trigger set t hook modifier',
+                     '/set trigger.trigger.t1.hook modifier'):
+            self.assertIn("may only use these hooks", refusal(text), text)
+
     def test_the_command_must_be_a_command(self):
         for command in ("hello", "//print hi", "print hi"):
             self.assertIn("must start with a single /", refusal(
@@ -353,7 +395,7 @@ class CheckTriggers(Base):
             '/trigger add t signal x "" "" "/buffer set key_bind_meta-x /x"'))
 
     def test_only_event_hooks(self):
-        for hook in ("command", "command_run", "timer", "process",
+        for hook in ("command", "command_run", "timer", "process", "modifier",
                      "process_hashtable", "url", "connect", "fd", "focus",
                      "info", "completion", "bar_item", "unknown", ""):
             text = '/trigger add t %s x "" "" "/print hi"' % (hook or '""')

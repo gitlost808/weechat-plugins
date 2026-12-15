@@ -48,14 +48,21 @@ BODY_COMMANDS = CONFIG_COMMANDS + (
     "whois", "names", "topic", "mode", "list", "invite", "kick", "quote",
     "buffer", "window", "close", "clear", "hotlist", "layout", "print")
 # a trigger runs its command when an event happens, with parts of the event
-# (${tg_message}, ${tg_nick}, ...) in it, so it only gets commands that show
-# things or talk; no config commands, which would let anyone on IRC change
-# your settings
-TRIGGER_COMMANDS = ("print", "buffer", "window", "clear", "hotlist", "msg",
-                    "notice", "query", "me", "join", "part", "help")
-# hooks that react to events; not command (it can replace a real command),
-# timer (repeats on its own), process and url (run programs, fetch pages)
-TRIGGER_HOOKS = ("signal", "hsignal", "modifier", "line", "print", "config")
+# (${tg_message}, ${tg_nick}, ...) in it, which anyone on IRC can choose: so
+# it only gets commands that show things. Nothing that sends (/msg would
+# forward every incoming message), joins or parts (/join ${tg_message}), or
+# changes settings; /buffer and /window only without ${...}, as
+# "/buffer ${tg_message}" would let the sender pick the subcommand (close)
+TRIGGER_COMMANDS = ("print", "buffer", "window", "clear", "hotlist", "help")
+TRIGGER_NO_EXPRESSIONS = ("buffer", "window")
+TRIGGER_DENIED_SUBCOMMANDS = {"buffer": BODY_DENIED_SUBCOMMANDS["buffer"] + (
+    "close", "closeall", "merge", "unmerge", "move", "swap", "renumber",
+    "hide", "unhide", "cycle")}
+# hooks that only react to events; not command (it can replace a real
+# command), timer (repeats on its own), process and url (run programs, fetch
+# pages), and not modifier: on irc_in*/irc_out* it carries the raw IRC line,
+# and its regex could rewrite or redirect what you send or receive
+TRIGGER_HOOKS = ("signal", "hsignal", "line", "print", "config")
 TRIGGER_SUBCOMMANDS = ("list", "listfull", "listdefault", "add", "addoff",
                        "addreplace", "set", "rename", "copy", "enable",
                        "disable", "toggle", "restart", "show", "del",
@@ -166,7 +173,7 @@ def check_expressions(text):
 
 
 def check_body(body, slash_optional, allowed=BODY_COMMANDS,
-               who="an alias or key"):
+               who="an alias or key", denied=BODY_DENIED_SUBCOMMANDS):
     """Check the command an alias, key binding or trigger runs.
 
     It runs later, by the user or by an event, so the body gets the same
@@ -194,8 +201,11 @@ def check_body(body, slash_optional, allowed=BODY_COMMANDS,
     if name in CONFIG_COMMANDS:
         return check_command(body, nested=True)[1]
     sub = body[1:].partition(" ")[2].split(None, 1)[:1]
-    if sub and sub[0].lower() in BODY_DENIED_SUBCOMMANDS.get(name, ()):
+    if sub and sub[0].lower() in denied.get(name, ()):
         return "%s may not run /%s %s" % (who, name, sub[0])
+    if allowed is TRIGGER_COMMANDS and name in TRIGGER_NO_EXPRESSIONS \
+            and "${" in body:
+        return "%s may not use ${...} in /%s" % (who, name)
     return None
 
 
@@ -239,6 +249,11 @@ def check_trigger_hook(hook):
     return None
 
 
+def check_trigger_command(body):
+    return check_body(body, False, TRIGGER_COMMANDS, "a trigger",
+                      TRIGGER_DENIED_SUBCOMMANDS)
+
+
 def check_trigger(rest):
     try:
         words = shlex.split(rest)
@@ -255,14 +270,14 @@ def check_trigger(rest):
             return "missing name or hook"
         reason = check_trigger_hook(args[1])
         if reason is None and len(args) > 5:
-            reason = check_body(args[5], False, TRIGGER_COMMANDS, "a trigger")
+            reason = check_trigger_command(args[5])
         return reason
     if sub == "set" and len(args) >= 3:
         value = " ".join(args[2:])
         if args[1] == "hook":
             return check_trigger_hook(value)
         if args[1] == "command":
-            return check_body(value, False, TRIGGER_COMMANDS, "a trigger")
+            return check_trigger_command(value)
     return None
 
 

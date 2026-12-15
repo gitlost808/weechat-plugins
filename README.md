@@ -86,9 +86,11 @@ In short, for you and anyone you share this with:
   (without passwords) and colors.
 - **The AI cannot**: run anything by itself (you read each command and run it
   with `/ai apply`), see or set passwords and other secrets, change scripts,
-  plugins, relay, `/exec`, or this script's own settings, create triggers or
-  aliases that run arbitrary commands, join or leave channels for you, or
-  change what is on a server.
+  plugins, relay, `/exec`, or this script's own settings, create triggers that
+  send, join or rewrite messages, create aliases or triggers that run
+  arbitrary commands, join or leave channels for you, change what is on a
+  server, or change window layouts and move or merge buffers (those are not
+  settings that `/ai undo` could restore).
 - **You can always**: `/ai reject` to drop the proposals, `/ai undo` to revert
   the last apply, and ask for an adjustment: the model is told what was
   applied and what changed.
@@ -109,14 +111,15 @@ Proposals are checked first and again on apply:
 - only `/set`, `/unset`, `/key`, `/filter`, `/bar`, `/alias`, `/proxy`,
   `/color`, `/trigger` and `/ignore` are allowed, one command per line, no `;`;
   notify levels are set as options (`/set weechat.notify.<buffer> none`)
-- a trigger may only use the hooks `signal`, `hsignal`, `modifier`, `line`,
-  `print` and `config`, and its command may only show things or send messages
-  (`/print`, `/buffer`, `/window`, `/clear`, `/hotlist`, `/msg`, `/notice`,
-  `/query`, `/me`, `/join`, `/part`, `/help`): a trigger runs when something
-  happens, with parts of the event (a nick, a message) in its command, so it
-  may not run config commands, which would let anyone on IRC change your
-  settings. No `command`, `timer`, `process` or `url` hooks, no
-  `/trigger default`
+- a trigger may only use the hooks `signal`, `hsignal`, `line`, `print` and
+  `config`, and its command may only show things (`/print`, `/clear`,
+  `/hotlist`, `/help`, and `/buffer` or `/window` without `${...}`, and not
+  `/buffer close`, `merge`, `move` and the like): a trigger runs when
+  something happens, with parts of the event (a nick, a message) in its
+  command, and anyone on IRC chooses those, so it may not send messages (that
+  would forward what you receive), join or part, or change settings. No
+  `modifier` hook (it can rewrite the raw IRC lines you send and receive), no
+  `command`, `timer`, `process` or `url` hooks, no `/trigger default`
 - `/ignore` takes `add`, `del` and `list`
 - `/set` and `/unset` need an existing option and a value of the right type
   and range
@@ -131,7 +134,7 @@ Proposals are checked first and again on apply:
   refused
 - an alias or key binding may only run harmless commands (`/join`, `/msg`,
   `/buffer`, `/window`, ... and the commands above, checked like top-level
-  ones), never `/exec`, `/script`, `/eval`, `/trigger`, `/wait` and the like;
+  ones), never `/exec`, `/script`, `/eval`, `/wait` and the like;
   a key must bind a command starting with `/`; the same applies to the options
   that hold them (`/set alias.cmd.*`, `/set weechat.key*.*`)
 - a proxy password is a secret, so `/proxy add ... <user> <password>` is
