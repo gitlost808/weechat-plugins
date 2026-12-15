@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 import fake_weechat
 
 weechat = fake_weechat.install()
-from ai_lib import config_assistant, snapshot  # noqa: E402
+from ai_lib import config_assistant, snapshot, summary  # noqa: E402
 from ai_lib.state import history, proposals, undo_stack  # noqa: E402
 
 
@@ -380,6 +380,90 @@ class RestoreFilters(unittest.TestCase):
                          ["/filter addreplace f * t a b  c"])
 
 
+class Summary(unittest.TestCase):
+    """What the model is told about the result of an apply."""
+
+    def test_option_change(self):
+        self.assertEqual(summary.describe(
+            state({"irc.look.smart_filter": "on"}),
+            state({"irc.look.smart_filter": "off"})),
+            ["irc.look.smart_filter: on -> off"])
+
+    def test_nothing_changed(self):
+        self.assertEqual(summary.describe(state({"a.b": "1"}),
+                                          state({"a.b": "1"})), [])
+
+    def test_option_added_or_removed(self):
+        self.assertEqual(summary.describe(
+            state(), state({"weechat.notify.irc.l.#c": "none"})),
+            ["weechat.notify.irc.l.#c: (none) -> none"])
+
+    def test_secrets_are_never_shown(self):
+        lines = summary.describe(
+            state({"irc.server.x.password": "old-secret"}),
+            state({"irc.server.x.password": "new-secret"}))
+        self.assertNotIn("secret", " ".join(lines))
+        lines = summary.describe(state(), state({
+            "weechat.proxy.p.password": "hunter2",
+            "weechat.proxy.p.type": "http",
+            "weechat.proxy.p.address": "h"}))
+        self.assertNotIn("hunter2", " ".join(lines))
+        self.assertIn("proxy p added", lines[0])
+
+    def test_bar_trigger_and_filter_and_alias_and_ignore(self):
+        lines = summary.describe(
+            state(aliases={"a": ("/join #x", "")}),
+            state({"weechat.bar.b.type": "root",
+                   "weechat.bar.b.position": "top",
+                   "trigger.trigger.t.hook": "signal",
+                   "trigger.trigger.t.command": "/print hi",
+                   "trigger.trigger.t.enabled": "on"},
+                  filters={"f": (True, "*", "irc_join", "x")},
+                  aliases={"a": ("/join #y", "")},
+                  ignores=[("^n$", "*", "*")]))
+        text = "\n".join(lines)
+        self.assertIn("bar b added: type=root, position=top", text)
+        self.assertIn("trigger t added: enabled=on, hook=signal, "
+                      "command=/print hi", text)
+        self.assertIn("filter f: (none) -> [on] buffers *, tags irc_join, "
+                      "regex x", text)
+        self.assertIn("alias a: /join #x -> /join #y", text)
+        self.assertIn("ignore ^n$ (server *, channel *) added", text)
+
+    def test_trigger_command_that_looks_like_a_login_is_hidden(self):
+        lines = summary.describe(state(), state({
+            "trigger.trigger.t.hook": "signal",
+            "trigger.trigger.t.command": "/msg nickserv identify hunter2"}))
+        self.assertNotIn("hunter2", " ".join(lines))
+
+    def test_changed_bar_shows_only_what_changed(self):
+        lines = summary.describe(
+            state({"weechat.bar.b.size": "1", "weechat.bar.b.type": "root"}),
+            state({"weechat.bar.b.size": "2", "weechat.bar.b.type": "root"}))
+        self.assertEqual(lines, ["bar b changed: size: 1 -> 2"])
+
+    def test_removed_ones(self):
+        lines = summary.describe(
+            state({"trigger.trigger.t.hook": "signal"},
+                  filters={"f": (True, "*", "t", "r")},
+                  ignores=[("^n$", "*", "*")]),
+            state())
+        self.assertIn("trigger t removed", lines)
+        self.assertIn("filter f: [on] buffers *, tags t, regex r -> (none)",
+                      lines)
+        self.assertIn("ignore ^n$ (server *, channel *) removed", lines)
+
+    def test_limited(self):
+        lines = ["line %d" % n for n in range(100)]
+        kept = summary.limited(lines)
+        self.assertEqual(len(kept), summary.MAX_LINES + 1)
+        self.assertEqual(kept[-1], "(60 more changes not listed)")
+        self.assertEqual(summary.limited(["a", "b"]), ["a", "b"])
+        long = ["x" * 1000] * 5
+        self.assertLessEqual(sum(len(x) for x in summary.limited(long)),
+                             summary.MAX_CHARS + 100)
+
+
 class Mismatches(unittest.TestCase):
     def test_compares_only_what_was_changed(self):
         before = state({"a": "1", "b": "2"}, {"f": ROW})
@@ -566,6 +650,20 @@ class ApplyAndUndo(unittest.TestCase):
         self.assertIn("I applied your proposals", history[-2]["content"])
         self.assertEqual(history[-1]["content"], "I undid these changes "
                          "again: /set irc.look.smart_filter off")
+
+    def test_the_model_is_told_the_resulting_state(self):
+        self.propose("/set irc.look.smart_filter off")
+        snapshot.take = Scripted(state({"irc.look.smart_filter": "on"}),
+                                 state({"irc.look.smart_filter": "off"}))
+        config_assistant.apply_proposals("")
+        self.assertIn("Resulting changes: irc.look.smart_filter: on -> off",
+                      history[-1]["content"])
+
+    def test_no_resulting_changes_when_nothing_changed(self):
+        self.propose("/set irc.look.smart_filter off")
+        snapshot.take = Scripted(state({"irc.look.smart_filter": "off"}))
+        config_assistant.apply_proposals("")
+        self.assertNotIn("Resulting changes", history[-1]["content"])
 
     def test_undoing_a_command_that_is_no_longer_proposed(self):
         self.propose("/set irc.look.smart_filter off")

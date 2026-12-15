@@ -61,6 +61,12 @@ after = snapshot.take()
 applied = sum(p["applied"] for p in proposals)
 lines.append("%s all %d proposals applied (%d)" % (
     "PASS" if applied == len(COMMANDS) else "FAIL", len(COMMANDS), applied))
+note = history[-1]["content"] if history else ""
+expected = ("trigger ai_t added", "ignore ^nasty$", "weechat.notify.irc.libera.#chan: (none) -> none")
+missing = [e for e in expected if e not in note]
+lines.append("%s the model's note names the resulting state%s" % (
+    "PASS" if "Resulting changes" in note and not missing else "FAIL",
+    "" if not missing else ": missing %s in %s" % (missing, note[:300])))
 lines.append("%s one undo step with %d records" % (
     "PASS" if len(undo_stack) == 1 and len(undo_stack[0]) == len(COMMANDS)
     else "FAIL", len(undo_stack[0]) if undo_stack else 0))

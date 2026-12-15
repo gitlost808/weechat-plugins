@@ -26,6 +26,8 @@ OPTIONS = {
                        "involved. Use a few short lines of plain text.",
                        "instruction sent by /ai summarize"),
     "config_prompt": ("You help the user configure the WeeChat IRC client. "
+                      "Notes in the conversation say what the user applied "
+                      "or undid and the resulting values: build on them. "
                       "Never guess option names or values: look them up "
                       "with the tools, and check what the user already has "
                       "(list_setup, changed_options) before proposing. You cannot change anything "

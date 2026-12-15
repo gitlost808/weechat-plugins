@@ -5,7 +5,7 @@ import re
 
 import weechat
 
-from ai_lib import snapshot, state
+from ai_lib import snapshot, state, summary
 from ai_lib.api import send_request
 from ai_lib.readers import changed_options, list_setup
 from ai_lib.safety import (check_command, option_info, read_option,
@@ -310,7 +310,7 @@ def apply_proposals(args):
                     "(1-%d)" % len(proposals))
         return
 
-    undo, notes, already = [], [], 0
+    undo, notes, results, already = [], [], [], 0
     state_before = snapshot.take()
     for number in chosen:
         proposal = proposals[number - 1]
@@ -331,6 +331,7 @@ def apply_proposals(args):
                                                           state_after)
             undo.append({"command": command, "restore": restore,
                          "problems": problems, "expected": diff})
+        results += summary.describe(state_before, state_after)
         state_before = state_after
         if result == weechat.WEECHAT_RC_ERROR:
             print_error(buffer, "%d. failed: %s" % (number, command))
@@ -350,8 +351,10 @@ def apply_proposals(args):
                      weechat.prefix("network"), len(notes),
                      "" if len(notes) == 1 else "s",
                      ", undo with /ai undo" if undo else ""))
-    history.append({"role": "user", "content": "I applied your proposals. "
-                    + "; ".join(notes)})
+    note = "I applied your proposals. " + "; ".join(notes)
+    if results:
+        note += ". Resulting changes: " + "; ".join(summary.limited(results))
+    history.append({"role": "user", "content": note})
     del history[:-opt_int("max_history") or len(history)]
 
 

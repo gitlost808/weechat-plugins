@@ -119,8 +119,13 @@ Proposals are checked first and again on apply:
   left to you; an alias or key may not hide a delete by mask or `/key resetall`
   (running them yourself, or proposing them, is fine: they can be undone)
 
+After `/ai apply` the model is told what changed, not just which commands
+ran: the old and new values (secrets hidden as everywhere else), so "make it
+quieter" followed by "a bit less" builds on the real result. At most 40 lines
+are passed on.
+
 `/ai undo` reverts the last `/ai apply` completely: options, aliases, key
-bindings, filters, bars, proxies and colors, including things the commands
+bindings, filters, bars, proxies, colors, triggers, ignores and notify levels, including things the commands
 deleted, renamed or replaced (`/alias del *`, `/bar del title`, `/key resetall`,
 ...). Each applied command is compared with the state before it, so this does
 not depend on how the command was written. After restoring, `/ai undo` checks
