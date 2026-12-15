@@ -70,3 +70,20 @@ has no error or traceback. Exit status alone does not show load failures.
 
 This checks loading only. Report IRC and API behaviour as unverified unless you
 exercised it.
+
+`/ai undo` depends on how WeeChat stores things (filters, aliases and bars are
+not all plain options; `/alias del <mask>` even leaves stale options behind; `/set`
+mangles unquoted values), so unit tests are not enough there. Run the checks
+against a real WeeChat (about two minutes):
+
+```sh
+tests/run_headless.sh
+```
+
+It starts a fresh throwaway headless WeeChat for each scenario in
+`tests/undo_scenarios.py` (so nothing leaks between them) and one for
+`tests/headless_apply.py` (`/ai apply` and `/ai undo` end to end), and prints a
+PASS or FAIL line for each. A setup command that fails counts as a failure.
+
+Add a scenario to `tests/undo_scenarios.py` whenever `ai_lib/snapshot.py` or the
+set of allowed commands changes.

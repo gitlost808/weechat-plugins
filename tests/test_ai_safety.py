@@ -367,30 +367,32 @@ class CheckDeniedAreas(Base):
         self.assertIsNotNone(ai_reason("/alias Addreplace x /exec id"))
         self.assertIsNotNone(ai_reason("/key BIND meta-x /exec id"))
         self.assertIsNotNone(ai_reason("/key BINDCTXT mouse x /exec id"))
-        self.assertIsNotNone(ai_reason("/key RESETALL -yes"))
-        self.assertIsNotNone(ai_reason("/filter DEL *"))
         self.assertIsNotNone(ai_reason("/proxy ADD p socks5 h 1 u pw"))
         self.assertIsNotNone(ai_reason("/proxy SET p PASSWORD x"))
 
 
-class CheckIrreversible(Base):
-    """Until there is a revert, things that can't be recreated from the
-    proposal are for the user to do."""
+class CheckBulkAndSecrets(Base):
+    """Deleting by mask and /key resetall are allowed now that /ai undo
+    restores them (tests/headless_undo.py checks that in a real WeeChat).
+    Proxy passwords are secrets, which undo does not make acceptable."""
 
-    def test_deleting_by_mask_is_refused(self):
-        for text in ("/alias del *", "/alias del a*", "/alias del a b*",
-                     "/filter del *", "/bar del *", "/bar del input *",
-                     "/proxy del *"):
-            self.assertIn("by mask", refusal(text), text)
+    def test_bulk_operations_may_not_hide_in_aliases_or_keys(self):
+        for text in ("/alias add x /alias del *", "/alias add x alias del a*",
+                     "/alias add x /filter del *", "/alias add x /bar del *",
+                     "/alias add x /proxy del *",
+                     "/alias add x /key resetall -yes",
+                     "/key bind meta-x /alias del *",
+                     "/key bind meta-x /KEY RESETALL -yes",
+                     "/set alias.cmd.j /filter del *"):
+            self.assertIn("may not delete by mask", refusal(text), text)
+        # deleting one thing by name is fine in a body
+        self.assertTrue(allowed("/alias add x /filter del joinquit"))
 
-    def test_deleting_by_name_is_allowed(self):
-        for text in ("/alias del j", "/filter del joinquit", "/bar del mybar",
-                     "/proxy del local"):
+    def test_bulk_operations_are_allowed(self):
+        for text in ("/alias del *", "/alias del a*", "/filter del *",
+                     "/bar del *", "/bar del input *", "/proxy del *",
+                     "/key resetall -yes", "/key resetall -yes mouse"):
             self.assertTrue(allowed(text), text)
-
-    def test_key_resetall_is_refused(self):
-        for text in ("/key resetall -yes", "/key resetall -yes mouse"):
-            self.assertIn("all your key bindings", refusal(text), text)
 
     def test_proxy_password_is_refused(self):
         for text in ("/proxy add p socks5 h 1080 user pass",
@@ -634,32 +636,6 @@ class Apply(Base):
         config_assistant.apply_proposals("")
         self.assertFalse(proposals[0]["applied"])
         self.assertEqual(undo_stack, [])
-
-    def test_undo_restores_old_values(self):
-        self.propose("/set irc.look.part_message hi")
-        config_assistant.apply_proposals("")
-        self.assertEqual(undo_stack,
-                         [[("irc.look.part_message",
-                            "/set irc.look.part_message bye")]])
-        weechat.recorder.commands.clear()
-        config_assistant.undo_apply()
-        self.assertEqual(weechat.recorder.commands,
-                         ["/set irc.look.part_message bye"])
-        self.assertEqual(undo_stack, [])
-
-    def test_undo_of_a_null_option(self):
-        row = fake_weechat.option("irc.server.libera.nicks", null=1)
-        fake_weechat.OPTIONS.append(row)
-        try:
-            self.assertEqual(config_assistant.undo_command("/set irc.server.libera.nicks a"),
-                             ("irc.server.libera.nicks",
-                              "/set -null irc.server.libera.nicks"))
-        finally:
-            fake_weechat.OPTIONS.remove(row)
-
-    def test_undo_only_covers_set_and_unset(self):
-        self.assertIsNone(config_assistant.undo_command("/alias add h /help"))
-        self.assertIsNone(config_assistant.undo_command("/set irc.look.gone on"))
 
 
 if __name__ == "__main__":

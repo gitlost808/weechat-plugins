@@ -36,7 +36,8 @@ OPTIONS = {
                       "or key may only run harmless commands such as /join, "
                       "/msg, /buffer or /window. In values use ${...} only "
                       "to format (${color:...}, ${if:...}, plain names like "
-                      "${buffer.name}). Never delete by mask. Never ask "
+                      "${buffer.name}). Delete by mask only when the user "
+                      "asks for it. Never ask "
                       "for passwords or keys. Answer concisely in plain "
                       "text without markdown.",
                       "system prompt of /ai config"),

@@ -5,7 +5,7 @@ import re
 
 import weechat
 
-from ai_lib import state
+from ai_lib import snapshot, state
 from ai_lib.api import send_request
 from ai_lib.readers import changed_options, list_setup
 from ai_lib.safety import (check_command, option_info, read_option,
@@ -293,19 +293,6 @@ def config_reply(request, message):
     del history[:-opt_int("max_history") or len(history)]
 
 
-def undo_command(command):
-    """Return (option name, command restoring it), or None."""
-    name, _, rest = command[1:].partition(" ")
-    if name.lower() not in ("set", "unset"):
-        return None
-    option = option_info(rest.split(None, 1)[0])
-    if not option:
-        return None
-    restore = ("/set -null %s" % option["name"] if option["null"] else
-               "/set %s %s" % (option["name"], option["value"]))
-    return option["name"], restore
-
-
 def apply_proposals(args):
     buffer = get_buffer()
     tokens = [t for t in re.split(r"[\s,]+", args.strip().lower()) if t]
@@ -321,26 +308,38 @@ def apply_proposals(args):
                     "(1-%d)" % len(proposals))
         return
 
-    undo, notes = [], []
+    undo, notes, already = [], [], 0
+    state_before = snapshot.take()
     for number in chosen:
         proposal = proposals[number - 1]
         if proposal["applied"]:
+            already += 1
             continue
         # settings may have changed since the proposal
         command, reason = check_command(proposal["command"])
         if reason:
             print_error(buffer, "%d. not run: %s" % (number, reason))
             continue
-        restore = undo_command(command)
-        if weechat.command(buffer, command) == weechat.WEECHAT_RC_ERROR:
+        result = weechat.command(buffer, command)
+        # what the command changed, even if it failed half way
+        state_after = snapshot.take()
+        diff = snapshot.changed(state_before, state_after)
+        if not snapshot.is_empty(diff):
+            restore, problems = snapshot.restore_commands(state_before,
+                                                          state_after)
+            undo.append({"command": command, "restore": restore,
+                         "problems": problems, "expected": diff})
+        state_before = state_after
+        if result == weechat.WEECHAT_RC_ERROR:
             print_error(buffer, "%d. failed: %s" % (number, command))
             notes.append("failed: " + command)
             continue
         proposal["applied"] = True
         notes.append("ran: " + command)
-        if restore:
-            undo.append(restore)
     if not notes:
+        if already:
+            print_error(buffer, "already applied: undo them with /ai undo "
+                        "to apply again")
         return
     if undo:
         undo_stack.append(undo)
@@ -359,7 +358,26 @@ def undo_apply():
     if not undo_stack:
         print_error(buffer, "nothing to undo")
         return
-    for name, command in reversed(undo_stack.pop()):
-        weechat.command(buffer, command)
-        weechat.prnt(buffer, "%srestored %s" % (weechat.prefix("network"),
-                                                name))
+    steps = undo_stack.pop()
+    for record in reversed(steps):
+        for command in record["restore"]:
+            # muted: restoring a proxy password would otherwise print it
+            weechat.command(buffer, command if command.startswith("/mute ")
+                            else "/mute " + command)
+        # check against the real state instead of trusting the commands
+        wrong = snapshot.mismatches(record["expected"], snapshot.take())
+        if wrong:
+            print_error(buffer, "could not fully undo %s: %s still differ"
+                        % (record["command"], ", ".join(wrong)))
+        else:
+            weechat.prnt(buffer, "%sundid %s" % (weechat.prefix("network"),
+                                                 record["command"]))
+        for problem in record["problems"]:
+            print_error(buffer, "%s: %s" % (record["command"], problem))
+        # the proposal can be applied again, and the model should know
+        for proposal in proposals:
+            if proposal["command"] == record["command"]:
+                proposal["applied"] = False
+    history.append({"role": "user", "content": "I undid these changes "
+                    "again: " + "; ".join(r["command"] for r in steps)})
+    del history[:-opt_int("max_history") or len(history)]

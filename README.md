@@ -105,12 +105,22 @@ Proposals are checked first and again on apply:
   ones), never `/exec`, `/script`, `/eval`, `/trigger`, `/wait` and the like;
   a key must bind a command starting with `/`; the same applies to the options
   that hold them (`/set alias.cmd.*`, `/set weechat.key*.*`)
-- things that can't be undone yet are left to you: deleting by mask
-  (`/alias del *`, `/filter del *`, ...), `/key resetall` and proxy passwords
+- a proxy password is a secret, so `/proxy add ... <user> <password>` is
+  left to you; an alias or key may not hide a delete by mask or `/key resetall`
+  (running them yourself, or proposing them, is fine: they can be undone)
 
-`/ai undo` restores the options changed by the last `/ai apply` (not
-`/key`, `/filter`, `/bar`, `/alias`, ...). Changes are written to disk on exit
-or with `/save`.
+`/ai undo` reverts the last `/ai apply` completely: options, aliases, key
+bindings, filters, bars, proxies and colors, including things the commands
+deleted, renamed or replaced (`/alias del *`, `/bar del title`, `/key resetall`,
+...). Each applied command is compared with the state before it, so this does
+not depend on how the command was written. After restoring, `/ai undo` checks
+the real state and says so if anything did not come back. Not covered: what
+is not a setting (e.g. `/filter toggle` without a name, which switches
+filtering as a whole), and a proxy password you had set before it was deleted
+is restored but never printed. The undo list lives in memory: it is gone
+after `/python reload ai` or a restart, while applied changes stay (and are
+written to disk on exit or with `/save`). After an undo, the same proposals can
+be applied again, and the model is told what you undid.
 
 What is sent: your request, the config prompt, the WeeChat version, and the
 names, values, defaults and descriptions of the options and commands the model

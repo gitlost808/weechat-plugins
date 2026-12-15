@@ -30,6 +30,10 @@ AUTOJOIN_RE = re.compile(r"(^|\.)autojoin$")
 # a channel key in a command: /join #chan key, /mode #chan +k key
 CHANNEL_KEY_RE = re.compile(r"\bjoin\s+(-\S+\s+)*[^\s-]\S*\s+[^\s-]"
                             r"|\+\w*k\b", re.I)
+# bulk operations: fine to propose (/ai undo restores them), not to hide
+# in an alias or key that runs later
+BULK_RE = re.compile(r"^/(alias|filter|bar|proxy)\s+del\s.*\*"
+                     r"|^/key\s+resetall", re.I)
 # commands that carry credentials: an alias or key running one is not shown
 SERVICES_RE = re.compile(r"nickserv|chanserv|authserv|\bidentify\b|\boper\b"
                          r"|\blogin\b|\bauth\b|\bpass\b|\bghost\b|\bregain\b"
@@ -165,6 +169,9 @@ def check_body(body, slash_optional):
     if name not in BODY_COMMANDS:
         return "an alias or key may not run /%s (allowed: %s)" % (
             name, ", ".join("/" + c for c in BODY_COMMANDS))
+    if BULK_RE.search(body):
+        return ("an alias or key may not delete by mask or reset all keys: "
+                "it would run later, where /ai undo can't revert it")
     if name in CONFIG_COMMANDS:
         return check_command(body, nested=True)[1]
     sub = body[1:].partition(" ")[2].split(None, 1)[:1]
@@ -176,8 +183,6 @@ def check_body(body, slash_optional):
 def check_alias(rest):
     sub, _, args = rest.partition(" ")
     sub = sub.lower()
-    if sub == "del" and "*" in args:
-        return "deleting by mask can't be undone yet: delete them yourself"
     # add|addreplace <name> [<command>]; addcompletion|addreplacecompletion
     # <completion> <name> [<command>]
     words = {"add": 1, "addreplace": 1, "addcompletion": 2,
@@ -191,20 +196,11 @@ def check_alias(rest):
 def check_key(rest):
     sub, _, args = rest.partition(" ")
     sub = sub.lower()
-    if sub == "resetall":
-        return "this deletes all your key bindings: do it yourself"
     # bind <key> [<command>]; bindctxt <context> <key> [<command>]
     words = {"bind": 1, "bindctxt": 2}.get(sub)
     parts = args.split(None, words) if words else []
     if words and len(parts) > words:
         return check_body(parts[words], False)
-    return None
-
-
-def check_delete(rest):
-    sub, _, args = rest.partition(" ")
-    if sub.lower() == "del" and "*" in args:
-        return "deleting by mask can't be undone yet: delete them yourself"
     return None
 
 
@@ -214,12 +210,11 @@ def check_proxy(rest):
         return "a proxy password is a secret: set it yourself"
     if parts[:1] == ["set"] and parts[2:3] == ["password"]:
         return "a proxy password is a secret: set it yourself"
-    return check_delete(rest)
+    return None
 
 
 # checks for the allowed commands other than /set and /unset
 COMMAND_CHECKS = {"alias": check_alias, "key": check_key,
-                  "filter": check_delete, "bar": check_delete,
                   "proxy": check_proxy}
 
 
