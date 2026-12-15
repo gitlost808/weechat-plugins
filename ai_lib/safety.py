@@ -5,13 +5,14 @@ hidden when sensitive, and commands are checked both when proposed and
 again when applied."""
 
 import re
+import shlex
 
 import weechat
 
 
 # /ai config: commands the model may propose (checked again on apply)
 CONFIG_COMMANDS = ("set", "unset", "key", "filter", "bar", "alias", "proxy",
-                   "color")
+                   "color", "trigger", "ignore")
 # options the model may neither change nor see values of
 SENSITIVE_RE = re.compile(r"password|passwd|passphrase|secret|token|api_key"
                           r"|sasl_key|_key$|\.command$", re.I)
@@ -32,8 +33,8 @@ CHANNEL_KEY_RE = re.compile(r"\bjoin\s+(-\S+\s+)*[^\s-]\S*\s+[^\s-]"
                             r"|\+\w*k\b", re.I)
 # bulk operations: fine to propose (/ai undo restores them), not to hide
 # in an alias or key that runs later
-BULK_RE = re.compile(r"^/(alias|filter|bar|proxy)\s+del\s.*\*"
-                     r"|^/key\s+resetall", re.I)
+BULK_RE = re.compile(r"^/(alias|filter|bar|proxy|trigger)\s+del\s.*\*"
+                     r"|^/key\s+resetall|^/ignore\s+del\s+-all", re.I)
 # commands that carry credentials: an alias or key running one is not shown
 SERVICES_RE = re.compile(r"nickserv|chanserv|authserv|\bidentify\b|\boper\b"
                          r"|\blogin\b|\bauth\b|\bpass\b|\bghost\b|\bregain\b"
@@ -46,6 +47,23 @@ BODY_COMMANDS = CONFIG_COMMANDS + (
     "help", "join", "part", "msg", "query", "me", "notice", "nick", "away",
     "whois", "names", "topic", "mode", "list", "invite", "kick", "quote",
     "buffer", "window", "close", "clear", "hotlist", "layout", "print")
+# a trigger runs its command when an event happens, with parts of the event
+# (${tg_message}, ${tg_nick}, ...) in it, so it only gets commands that show
+# things or talk; no config commands, which would let anyone on IRC change
+# your settings
+TRIGGER_COMMANDS = ("print", "buffer", "window", "clear", "hotlist", "msg",
+                    "notice", "query", "me", "join", "part", "help")
+# hooks that react to events; not command (it can replace a real command),
+# timer (repeats on its own), process and url (run programs, fetch pages)
+TRIGGER_HOOKS = ("signal", "hsignal", "modifier", "line", "print", "config")
+TRIGGER_SUBCOMMANDS = ("list", "listfull", "listdefault", "add", "addoff",
+                       "addreplace", "set", "rename", "copy", "enable",
+                       "disable", "toggle", "restart", "show", "del",
+                       "restore", "monitor")
+IGNORE_SUBCOMMANDS = ("list", "add", "del")
+# notify levels are options that /set can create (weechat.notify.<buffer>)
+NOTIFY_OPTION_RE = re.compile(r"weechat\.notify\..+")
+TRIGGER_HOOK_OPTION_RE = re.compile(r"trigger\.trigger\..+\.hook")
 # ${...} expressions that only format text; every other form (sec.*, env:,
 # eval:, hdata:, info: ...) can read secrets or run code
 SAFE_EXPRESSIONS = ("color", "if", "raw", "esc", "cut", "cutscr", "repeat",
@@ -147,12 +165,13 @@ def check_expressions(text):
     return None
 
 
-def check_body(body, slash_optional):
-    """Check the command an alias or key binding runs.
+def check_body(body, slash_optional, allowed=BODY_COMMANDS,
+               who="an alias or key"):
+    """Check the command an alias, key binding or trigger runs.
 
-    The alias or key is run later, by the user or by a trigger, so the body
-    gets the same checks as a proposed command, plus an allowlist of what
-    it may run. Returns a reason or None.
+    It runs later, by the user or by an event, so the body gets the same
+    checks as a proposed command, plus an allowlist of what it may run.
+    Returns a reason or None.
     """
     body = body.strip()
     if len(body) >= 2 and body[0] == body[-1] == '"':
@@ -166,17 +185,17 @@ def check_body(body, slash_optional):
         return None                         # /key: disables the key
     body = "/" + body.lstrip("/") if slash_optional else body
     name = body[1:].partition(" ")[0].lower()
-    if name not in BODY_COMMANDS:
-        return "an alias or key may not run /%s (allowed: %s)" % (
-            name, ", ".join("/" + c for c in BODY_COMMANDS))
+    if name not in allowed:
+        return "%s may not run /%s (allowed: %s)" % (
+            who, name, ", ".join("/" + c for c in allowed))
     if BULK_RE.search(body):
-        return ("an alias or key may not delete by mask or reset all keys: "
-                "it would run later, where /ai undo can't revert it")
+        return ("%s may not delete by mask or reset all keys: "
+                "it would run later, where /ai undo can't revert it" % who)
     if name in CONFIG_COMMANDS:
         return check_command(body, nested=True)[1]
     sub = body[1:].partition(" ")[2].split(None, 1)[:1]
     if sub and sub[0].lower() in BODY_DENIED_SUBCOMMANDS.get(name, ()):
-        return "an alias or key may not run /%s %s" % (name, sub[0])
+        return "%s may not run /%s %s" % (who, name, sub[0])
     return None
 
 
@@ -213,9 +232,52 @@ def check_proxy(rest):
     return None
 
 
+def check_trigger_hook(hook):
+    if hook.strip().lower() not in TRIGGER_HOOKS:
+        return "a trigger may only use these hooks: %s" % ", ".join(
+            TRIGGER_HOOKS)
+    return None
+
+
+def check_trigger(rest):
+    try:
+        words = shlex.split(rest)
+    except ValueError:
+        return "cannot read the quotes in the trigger arguments"
+    sub = words[0].lower() if words else ""
+    if sub not in TRIGGER_SUBCOMMANDS:
+        return "/trigger %s is not allowed (allowed: %s)" % (
+            sub, ", ".join(TRIGGER_SUBCOMMANDS))
+    args = words[1:]
+    if sub in ("add", "addoff", "addreplace"):
+        # <name> <hook> [<arguments> [<conditions> [<regex> [<command>]]]]
+        if len(args) < 2:
+            return "missing name or hook"
+        reason = check_trigger_hook(args[1])
+        if reason is None and len(args) > 5:
+            reason = check_body(args[5], False, TRIGGER_COMMANDS, "a trigger")
+        return reason
+    if sub == "set" and len(args) >= 3:
+        value = " ".join(args[2:])
+        if args[1] == "hook":
+            return check_trigger_hook(value)
+        if args[1] == "command":
+            return check_body(value, False, TRIGGER_COMMANDS, "a trigger")
+    return None
+
+
+def check_ignore(rest):
+    sub = rest.split(None, 1)[0].lower() if rest.split() else ""
+    if sub not in IGNORE_SUBCOMMANDS:
+        return "/ignore %s is not allowed (allowed: %s)" % (
+            sub, ", ".join(IGNORE_SUBCOMMANDS))
+    return None
+
+
 # checks for the allowed commands other than /set and /unset
 COMMAND_CHECKS = {"alias": check_alias, "key": check_key,
-                  "proxy": check_proxy}
+                  "proxy": check_proxy, "trigger": check_trigger,
+                  "ignore": check_ignore}
 
 
 def check_command(command, nested=False):
@@ -245,6 +307,10 @@ def check_command(command, nested=False):
     if not parts:
         return None, "missing option"
     option = option_info(parts[0])
+    if not option and name == "set" and NOTIFY_OPTION_RE.fullmatch(parts[0]):
+        option = {"name": parts[0], "type": "enum", "value": "", "default": "",
+                  "values": "none|highlight|message|all", "null": 0,
+                  "default_null": 0, "min": 0, "max": 0, "description": ""}
     if not option:
         return None, "no option named %s (use search_options)" % parts[0]
     if DENIED_OPTION_RE.search(option["name"]):
@@ -259,7 +325,9 @@ def check_command(command, nested=False):
     if len(parts) < 2:
         return None, "missing value"
     value = parts[1].strip()
-    if ALIAS_OPTION_RE.search(option["name"]):
+    if TRIGGER_HOOK_OPTION_RE.fullmatch(option["name"]):
+        reason = check_trigger_hook(value.strip('"'))
+    elif ALIAS_OPTION_RE.search(option["name"]):
         reason = check_body(value, True)
     elif KEY_OPTION_RE.search(option["name"]):
         reason = check_body(value, False)

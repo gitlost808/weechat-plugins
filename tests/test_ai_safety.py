@@ -251,7 +251,6 @@ class CheckBodies(Base):
                      "/alias add x /plugin unload irc",
                      "/alias add x /relay add x 9000",
                      "/alias add x /eval -s /quit",
-                     "/alias add x /trigger add t signal x",
                      "/alias add x /mute /exec -sh id",
                      "/alias add x /wait 1 /exec -sh id",
                      "/alias add x /repeat 3 /quit",
@@ -304,6 +303,139 @@ class CheckBodies(Base):
         # and top-level commands do not get this leniency
         self.assertIn("on, off or toggle",
                       refusal("/set irc.look.smart_filter $1"))
+
+
+class CheckTriggers(Base):
+    """A trigger runs its command when an event happens, with parts of the
+    event (a nick, a message) in it: so only commands that show things or
+    talk, never config commands, and only hooks that react to events."""
+
+    def test_harmless_triggers_pass(self):
+        for text in ('/trigger add t signal buffer_opened "" "" "/print hi"',
+                     '/trigger addoff t modifier weechat_print "" "" ""',
+                     '/trigger addreplace t print * "" "" "/buffer 1"',
+                     '/trigger add t line "" "" "s/a/b/"',
+                     '/trigger add t config weechat.look.* "" "" '
+                     '"/print ${tg_option}"',
+                     '/trigger add t signal irc_pv "" "" '
+                     '"/msg ${tg_nick} hello"',
+                     '/trigger add t signal x',
+                     '/trigger set t hook signal',
+                     '/trigger set t command "/print x"',
+                     '/trigger set t regex "/a/b/"',
+                     '/trigger set t enabled off',
+                     "/trigger list", "/trigger listfull", "/trigger show t",
+                     "/trigger enable t", "/trigger disable t",
+                     "/trigger toggle t", "/trigger restart t",
+                     "/trigger rename t u", "/trigger copy t u",
+                     "/trigger restore t", "/trigger del t",
+                     "/trigger del *"):
+            self.assertTrue(allowed(text), text)
+
+    def test_dangerous_commands_are_refused(self):
+        for command in ("/exec -sh id", "/quit", "/script install x",
+                        "/python load x", "/eval /quit", "/trigger add u x",
+                        "/set irc.look.smart_filter off", "/alias add a /x",
+                        "/key bind meta-x /print", "/wait 1 /quit",
+                        "/mute /quit", "/input return", "/secure set a b"):
+            text = '/trigger add t signal x "" "" "%s"' % command
+            self.assertIn("may not run", refusal(text), text)
+            text = '/trigger set t command "%s"' % command
+            self.assertIn("may not run", refusal(text), text)
+
+    def test_the_command_must_be_a_command(self):
+        for command in ("hello", "//print hi", "print hi"):
+            self.assertIn("must start with a single /", refusal(
+                '/trigger add t signal x "" "" "%s"' % command), command)
+
+    def test_buffer_properties_cannot_be_set(self):
+        self.assertIn("may not run /buffer set", refusal(
+            '/trigger add t signal x "" "" "/buffer set key_bind_meta-x /x"'))
+
+    def test_only_event_hooks(self):
+        for hook in ("command", "command_run", "timer", "process",
+                     "process_hashtable", "url", "connect", "fd", "focus",
+                     "info", "completion", "bar_item", "unknown", ""):
+            text = '/trigger add t %s x "" "" "/print hi"' % (hook or '""')
+            self.assertIn("may only use these hooks", refusal(text), hook)
+            self.assertIn("may only use these hooks", refusal(
+                '/trigger addreplace t %s x' % (hook or '""')), hook)
+            self.assertIn("may only use these hooks", refusal(
+                '/trigger set t hook "%s"' % hook), hook)
+
+    def test_hook_cannot_be_changed_through_set(self):
+        for value in ("timer", "process", "command"):
+            self.assertIn("may only use these hooks", refusal(
+                "/set trigger.trigger.t1.hook %s" % value), value)
+        self.assertTrue(allowed("/set trigger.trigger.t1.hook signal"))
+
+    def test_command_cannot_be_changed_through_set(self):
+        # the option name looks like a login command: refused as a secret
+        self.assertIn("holds a secret",
+                      refusal("/set trigger.trigger.t1.command /print x"))
+
+    def test_expressions_in_triggers_are_checked(self):
+        for text in ('/trigger add t signal x "${sec.data.pw}" "" "/print x"',
+                     '/trigger add t signal x "" "" "/msg a ${eval:x}"',
+                     '/trigger add t signal x "" "${env:HOME}"'):
+            self.assertIsNotNone(ai_reason(text), text)
+
+    def test_unknown_subcommands_and_bad_quotes(self):
+        for text in ("/trigger", "/trigger default -yes", "/trigger bogus",
+                     '/trigger add t signal x "" "" "/print'):
+            self.assertIsNotNone(ai_reason(text), text)
+        self.assertIn("missing name or hook", refusal("/trigger add t"))
+
+    def test_trigger_commands_with_semicolons_are_refused(self):
+        self.assertIn("one command per line", refusal(
+            '/trigger add t signal x "" "" "/print a;/print b"'))
+
+    def test_triggers_cannot_hide_in_aliases_to_dodge_the_checks(self):
+        self.assertIsNotNone(ai_reason(
+            '/alias add x /trigger add t signal y "" "" "/exec id"'))
+        self.assertIsNotNone(ai_reason(
+            '/key bind meta-x /trigger add t timer 1 "" "" "/print"'))
+        self.assertIn("may not delete by mask",
+                      refusal("/alias add x /trigger del *"))
+        self.assertTrue(allowed(
+            '/alias add x /trigger add t signal y "" "" "/print z"'))
+
+
+class CheckIgnoreAndNotify(Base):
+    def test_ignore(self):
+        for text in ("/ignore list", "/ignore add nasty",
+                     "/ignore add re:^spam.* libera #chan",
+                     "/ignore add *!*@host.example", "/ignore del 2",
+                     "/ignore del -all"):
+            self.assertTrue(allowed(text), text)
+        for text in ("/ignore", "/ignore bogus", "/ignore -all"):
+            self.assertIn("not allowed", refusal(text), text)
+        self.assertIn("may not delete by mask",
+                      refusal("/alias add x /ignore del -all"))
+
+    def test_notify_levels_are_set_through_options(self):
+        for level in ("none", "highlight", "message", "all"):
+            self.assertTrue(allowed(
+                "/set weechat.notify.irc.libera.#chan %s" % level), level)
+        self.assertIn("takes one of", refusal(
+            "/set weechat.notify.irc.libera.#chan loud"))
+        self.assertTrue(allowed("/set weechat.notify.irc.libera.#chan 2"))
+
+    def test_only_notify_options_may_be_created(self):
+        for name in ("weechat.look.nothing", "irc.look.nothing",
+                     "weechat.notifyx.irc.a", "weechat.notify",
+                     "trigger.trigger.new.command", "alias.cmd.new",
+                     "weechat.key.meta-n"):
+            self.assertIn("no option named", refusal(
+                "/set %s all" % name), name)
+
+    def test_notify_options_follow_the_same_secret_rules(self):
+        self.assertIn("holds a secret", refusal(
+            "/set weechat.notify.irc.libera.#password message"))
+
+    def test_unset_needs_an_existing_notify_option(self):
+        self.assertIn("no option named", refusal(
+            "/unset weechat.notify.irc.libera.#chan"))
 
 
 class CheckBodyOptions(Base):

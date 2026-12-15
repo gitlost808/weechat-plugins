@@ -100,10 +100,28 @@ class ListSetup(unittest.TestCase):
     def test_argument_is_trimmed_and_checked(self):
         self.assertEqual(readers.list_setup(" Filters "),
                          readers.list_setup("filters"))
-        for what in ("", "triggers", "all", "filters; /quit"):
+        for what in ("", "buffers", "all", "filters; /quit"):
             self.assertEqual(readers.list_setup(what),
                              "what must be one of: filters, bars, aliases, "
-                             "keys")
+                             "keys, triggers, ignores")
+
+    def test_triggers(self):
+        result = readers.list_setup("triggers")
+        self.assertIn("t1 [on] hook: signal x, conditions: , regex: , "
+                      "command: /print x", result)
+        self.assertIn("t2 [off] hook: modifier irc_in2_privmsg", result)
+
+    def test_trigger_commands_that_carry_credentials_are_hidden(self):
+        result = readers.list_setup("triggers")
+        self.assertIn("command: (hidden: may contain a credential)", result)
+        self.assertNotIn("hunter2", result)
+        self.assertNotIn("nickserv", result)
+
+    def test_ignores_are_numbered(self):
+        result = readers.list_setup("ignores")
+        self.assertEqual(result.splitlines(), [
+            "1. ^nasty$ (server: *, channel: *)",
+            "2. ^^spam.*$$ (server: libera, channel: #chan)"])
 
     def test_empty_setups(self):
         saved = list(fake_weechat.FILTERS)
@@ -116,7 +134,8 @@ class ListSetup(unittest.TestCase):
 
 class NoSecretsReachTheModel(unittest.TestCase):
     def outputs(self):
-        for what in ("filters", "bars", "aliases", "keys", "", "x"):
+        for what in ("filters", "bars", "aliases", "keys", "triggers",
+                     "ignores", "", "x"):
             yield tool("list_setup", what=what)
         for mask in ("", "*", "irc.*", "weechat.key*", "irc.server.*",
                      "weechat.startup.*", "sec.*", "irc.server*",

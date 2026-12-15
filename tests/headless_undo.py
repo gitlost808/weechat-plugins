@@ -45,7 +45,9 @@ def check(index, name, setup, command):
         return "FAIL", name, "the command changed nothing (bad scenario?)"
     commands, problems = snapshot.restore_commands(before, after)
     for line in commands:
-        run(line if line.startswith("/mute ") else "/mute " + line)
+        line = snapshot.resolve(line)
+        if line is not None:
+            run(line if line.startswith("/mute ") else "/mute " + line)
     final = snapshot.take()
     wrong = snapshot.mismatches(diff, final)
     leftover = snapshot.changed(before, final)

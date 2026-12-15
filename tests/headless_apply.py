@@ -47,6 +47,9 @@ COMMANDS = [
     "/bar hide buflist",
     "/proxy add px socks5 127.0.0.1 1080 me",
     "/color alias 100 red",
+    '/trigger add ai_t signal buffer_opened "" "" "/print hi"',
+    "/ignore add nasty",
+    "/set weechat.notify.irc.libera.#chan none",
 ]
 
 lines = []
@@ -79,6 +82,23 @@ lines.append("%s %d 'undid' lines, no 'could not'" % (
     and "could not" not in text else "FAIL", text.count("undid ")))
 lines.append("%s undo stack empty afterwards" % (
     "PASS" if not undo_stack else "FAIL"))
+# two applies undone in reverse: /ignore del takes a number, and undoing the
+# second one puts an ignore back at the end of the list, so the number the
+# first apply recorded is no longer right
+for command in ("/ignore add keep1", "/ignore add keep2"):
+    weechat.command("", command)
+start = snapshot.take()
+for command in ("/ignore add keepX", "/ignore del 1"):
+    proposals[:] = [{"command": command, "explanation": "", "applied": False}]
+    config_assistant.apply_proposals("all")
+config_assistant.undo_apply()
+config_assistant.undo_apply()
+end = snapshot.take()
+lines.append("%s two applies undone in reverse (ignores renumbered)%s" % (
+    "PASS" if end["ignores"].keys() == start["ignores"].keys() else "FAIL",
+    "" if end["ignores"].keys() == start["ignores"].keys()
+    else ": %s vs %s" % (list(end["ignores"]), list(start["ignores"]))))
+
 path = os.path.join(weechat.info_get("weechat_data_dir", "")
                     or weechat.info_get("weechat_dir", ""), "apply_check.txt")
 with open(path, "w") as out:

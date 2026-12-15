@@ -62,6 +62,20 @@ OPTIONS = [
            "", default_null=1),
     option("weechat.key.meta-z", "string", "/set irc.server.libera.password "
            "hunter2", "", default_null=1),
+    option("trigger.trigger.t1.hook", "string", "signal", "signal"),
+    option("trigger.trigger.t1.command", "string", "/print x", ""),
+    option("trigger.trigger.t1.arguments", "string", "x", ""),
+    option("trigger.trigger.t1.enabled", "boolean", "on", "on"),
+    option("trigger.trigger.t1.conditions", "string", "", ""),
+    option("trigger.trigger.t1.regex", "string", "", ""),
+    option("trigger.trigger.t2.hook", "string", "modifier", "modifier"),
+    option("trigger.trigger.t2.arguments", "string", "irc_in2_privmsg", ""),
+    option("trigger.trigger.t2.command", "string",
+           "/msg nickserv identify hunter2", ""),
+    option("trigger.trigger.t2.regex", "string",
+           "/(password )\\S+/${re:1}${hide:*,${re:2}}/", ""),
+    option("trigger.trigger.t2.enabled", "boolean", "off", "off"),
+    option("trigger.trigger.t2.conditions", "string", "${sec.data.x}", ""),
     option("weechat.key.meta-w", "string", "/print ok",
            "/msg nickserv identify hunter2"),
     option("weechat.bar.buflist.type", "enum", "root", "root"),
@@ -80,6 +94,8 @@ FILTERS = [
     {"name": "toto", "enabled": 0, "buffer_name": "irc.libera.#a",
      "tags": "nick_toto", "regex": "x" * 300},
 ]
+IGNORES = [{"mask": "^nasty$", "server": "*", "channel": "*"},
+           {"mask": "^^spam.*$$", "server": "libera", "channel": "#chan"}]
 ALIASES = [
     {"name": "j", "command": "/join"},
     {"name": "jn", "command": "/join -noswitch $1"},
@@ -109,6 +125,8 @@ def infolist_get(name, pointer, arguments):
         return Infolist(list(FILTERS))
     if name == "alias":
         return Infolist(list(ALIASES))
+    if name == "irc_ignore":
+        return Infolist(list(IGNORES))
     return Infolist([])
 
 

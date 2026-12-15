@@ -47,11 +47,13 @@ CONFIG_TOOLS = [
         "description": "What the user has set up now, to check before "
                        "proposing changes: filters, bars (with items and "
                        "position), aliases (including WeeChat's own "
-                       "defaults), or keys (only those the user added or "
-                       "changed).",
+                       "defaults), keys (only those the user added or "
+                       "changed), triggers or ignores (numbered, as "
+                       "/ignore del needs).",
         "parameters": {"type": "object", "properties": {
             "what": {"type": "string",
-                     "enum": ["filters", "bars", "aliases", "keys"]}},
+                     "enum": ["filters", "bars", "aliases", "keys",
+                              "triggers", "ignores"]}},
             "required": ["what"]}}},
     {"type": "function", "function": {
         "name": "changed_options",
@@ -361,6 +363,9 @@ def undo_apply():
     steps = undo_stack.pop()
     for record in reversed(steps):
         for command in record["restore"]:
+            command = snapshot.resolve(command)
+            if command is None:                     # already gone
+                continue
             # muted: restoring a proxy password would otherwise print it
             weechat.command(buffer, command if command.startswith("/mute ")
                             else "/mute " + command)

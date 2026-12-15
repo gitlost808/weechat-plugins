@@ -87,8 +87,18 @@ from a fenced block in the answer.
 
 Proposals are checked first and again on apply:
 
-- only `/set`, `/unset`, `/key`, `/filter`, `/bar`, `/alias`, `/proxy` and
-  `/color` are allowed, one command per line, no `;`
+- only `/set`, `/unset`, `/key`, `/filter`, `/bar`, `/alias`, `/proxy`,
+  `/color`, `/trigger` and `/ignore` are allowed, one command per line, no `;`;
+  notify levels are set as options (`/set weechat.notify.<buffer> none`)
+- a trigger may only use the hooks `signal`, `hsignal`, `modifier`, `line`,
+  `print` and `config`, and its command may only show things or send messages
+  (`/print`, `/buffer`, `/window`, `/clear`, `/hotlist`, `/msg`, `/notice`,
+  `/query`, `/me`, `/join`, `/part`, `/help`): a trigger runs when something
+  happens, with parts of the event (a nick, a message) in its command, so it
+  may not run config commands, which would let anyone on IRC change your
+  settings. No `command`, `timer`, `process` or `url` hooks, no
+  `/trigger default`
+- `/ignore` takes `add`, `del` and `list`
 - `/set` and `/unset` need an existing option and a value of the right type
   and range
 - options holding secrets (passwords, keys, tokens, server `command`) cannot

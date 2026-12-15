@@ -19,7 +19,8 @@ KEY_CONTEXTS = {"weechat.key.": "", "weechat.key_search.": "search ",
                 "weechat.key_cursor.": "cursor ",
                 "weechat.key_mouse.": "mouse ",
                 "weechat.key_histsearch.": "histsearch "}
-KINDS = ("filters", "bars", "aliases", "keys")
+KINDS = ("filters", "bars", "aliases", "keys", "triggers", "ignores")
+TRIGGER_RE = re.compile(r"trigger\.trigger\.(.+)\.(\w+)")
 
 
 def limited(lines, what):
@@ -108,9 +109,44 @@ def list_keys():
     return limited(sorted(lines), "changed key bindings")
 
 
+def list_triggers():
+    triggers = {}
+    for option in iter_options("trigger.trigger.*"):
+        match = TRIGGER_RE.fullmatch(option["name"])
+        if match:
+            triggers.setdefault(match.group(1), {})[match.group(2)] = \
+                option["value"]
+    lines = []
+    for name, props in sorted(triggers.items()):
+        lines.append("%s [%s] hook: %s %s, conditions: %s, regex: %s, "
+                     "command: %s" % (
+                         name, props.get("enabled", ""), props.get("hook", ""),
+                         props.get("arguments", ""),
+                         props.get("conditions", ""),
+                         shown_body(props.get("regex", ""))[:150],
+                         shown_body(props.get("command", ""))))
+    return limited(lines, "triggers")
+
+
+def list_ignores():
+    lines = []
+    il = weechat.infolist_get("irc_ignore", "", "")
+    try:
+        while il and weechat.infolist_next(il):
+            lines.append("%d. %s (server: %s, channel: %s)" % (
+                len(lines) + 1, weechat.infolist_string(il, "mask"),
+                weechat.infolist_string(il, "server"),
+                weechat.infolist_string(il, "channel")))
+    finally:
+        if il:
+            weechat.infolist_free(il)
+    return limited(lines, "ignores")
+
+
 def list_setup(what):
     readers = {"filters": list_filters, "bars": list_bars,
-               "aliases": list_aliases, "keys": list_keys}
+               "aliases": list_aliases, "keys": list_keys,
+               "triggers": list_triggers, "ignores": list_ignores}
     what = what.strip().lower()
     if what not in readers:
         return "what must be one of: %s" % ", ".join(KINDS)

@@ -22,11 +22,15 @@ KEY_CONTEXTS = {"key": "", "key_search": "search", "key_cursor": "cursor",
                 "key_mouse": "mouse", "key_histsearch": "histsearch"}
 
 ALIAS_OPTION_RE = re.compile(r"alias\.(cmd|completion)\.")
-KINDS = ("options", "filters", "aliases")
+KINDS = ("options", "filters", "aliases", "ignores")
 KEY_RE = re.compile(r"weechat\.(key(?:_\w+)?)\.(.+)")
 BAR_RE = re.compile(r"weechat\.bar\.(.+)\.(\w+)")
 PROXY_RE = re.compile(r"weechat\.proxy\.(.+)\.(\w+)")
 PALETTE_RE = re.compile(r"weechat\.palette\.(.+)")
+TRIGGER_RE = re.compile(r"trigger\.trigger\.(.+)\.(\w+)")
+# options WeeChat creates and removes with the thing they belong to
+NOTIFY_RE = re.compile(r"weechat\.notify\..+")
+IGNORE_DEL = "/ignore del @"
 
 
 def quoted(value):
@@ -39,7 +43,8 @@ def quoted(value):
 def take():
     """Return {"options": {name: (value, is_null)},
     "filters": {name: (enabled, buffers, tags, regex)},
-    "aliases": {name: (command, completion)}}."""
+    "aliases": {name: (command, completion)},
+    "ignores": {key: (mask, server, channel)} in WeeChat's order}."""
     options = {o["name"]: (o["value"], bool(o["null"]))
                for o in iter_options("*")
                if not ALIAS_OPTION_RE.match(o["name"])}
@@ -51,7 +56,22 @@ def take():
                 weechat.infolist_string(il, "regex"))),
             "aliases": read_infolist("alias", "name", lambda il: (
                 weechat.infolist_string(il, "command"),
-                weechat.infolist_string(il, "completion")))}
+                weechat.infolist_string(il, "completion"))),
+            "ignores": read_ignores()}
+
+
+def read_ignores():
+    ignores = {}
+    il = weechat.infolist_get("irc_ignore", "", "")
+    try:
+        while il and weechat.infolist_next(il):
+            row = tuple(weechat.infolist_string(il, key)
+                        for key in ("mask", "server", "channel"))
+            ignores["\t".join(row)] = row
+    finally:
+        if il:
+            weechat.infolist_free(il)
+    return ignores
 
 
 def read_infolist(name, key, row):
@@ -101,6 +121,7 @@ def restore_commands(before, after):
     old, new = before["options"], after["options"]
     commands, problems = [], []
     keys, bars, proxies, palette = [], set(), set(), []
+    triggers = set()
     plain = []
     for name in sorted(diff["options"]):
         if KEY_RE.fullmatch(name):
@@ -111,6 +132,8 @@ def restore_commands(before, after):
             proxies.add(PROXY_RE.fullmatch(name).group(1))
         elif PALETTE_RE.fullmatch(name):
             palette.append(name)
+        elif TRIGGER_RE.fullmatch(name):
+            triggers.add(TRIGGER_RE.fullmatch(name).group(1))
         else:
             plain.append(name)
 
@@ -142,6 +165,9 @@ def restore_commands(before, after):
     for name in sorted(bars):
         commands += restore_bar(name, entity(old, BAR_RE, name),
                                 entity(new, BAR_RE, name))
+    for name in sorted(triggers):
+        commands += restore_trigger(name, entity(old, TRIGGER_RE, name),
+                                    entity(new, TRIGGER_RE, name))
     for name in sorted(proxies):
         commands += restore_proxy(name, entity(old, PROXY_RE, name),
                                   entity(new, PROXY_RE, name))
@@ -154,13 +180,16 @@ def restore_commands(before, after):
 
     for name in plain:
         previous = old.get(name)
-        if previous is None:
+        if previous is None and NOTIFY_RE.fullmatch(name):
+            commands.append("/unset " + name)
+        elif previous is None:
             problems.append("%s was added: remove it yourself" % name)
         elif previous[1]:
             commands.append("/set -null %s" % name)
         else:
             commands.append("/set %s %s" % (name, quoted(previous[0])))
 
+    commands += restore_ignores(before["ignores"], after["ignores"])
     for name in sorted(diff["filters"]):
         commands += restore_filter(name, before["filters"].get(name),
                                    after["filters"].get(name))
@@ -208,6 +237,39 @@ def restore_proxy(name, old, new):
     return commands
 
 
+def restore_trigger(name, old, new):
+    if not old:
+        return ["/trigger del " + name]
+    commands = []
+    if not new:
+        # addoff, then every property; enabled last, as it was
+        commands.append("/trigger addoff %s %s" % (name, old["hook"]))
+        new = {"hook": old["hook"], "enabled": "off"}
+    for key, value in sorted(old.items(), key=lambda item: (
+            item[0] == "enabled", item[0])):
+        if new.get(key) != value:
+            commands.append("/set trigger.trigger.%s.%s %s" % (
+                name, key, quoted(value)))
+    return commands
+
+
+def restore_ignores(old, new):
+    """Delete the ones that were added, then add the ones that were removed.
+    /ignore del takes a number, which changes as ignores come and go (also
+    through later undos), so the delete is written with the ignore itself
+    and turned into a number by resolve() when it runs. A stored mask is
+    "^...$" around what was typed, so it is added back as a regular
+    expression without those."""
+    commands = [IGNORE_DEL + key for key in new if key not in old]
+    for key, (mask, server, channel) in old.items():
+        if key not in new:
+            if mask.startswith("^") and mask.endswith("$"):
+                mask = mask[1:-1]
+            commands.append("/ignore add re:%s %s %s" % (mask, server,
+                                                         channel))
+    return commands
+
+
 def restore_filter(name, old, new):
     if old is None:
         return ["/filter del " + name]
@@ -219,6 +281,16 @@ def restore_filter(name, old, new):
     if not enabled:
         commands.append("/filter disable " + name)
     return commands
+
+
+def resolve(command):
+    """The command to run now: "/ignore del @<ignore>" becomes /ignore del
+    with the number that ignore has at this moment; None if it is gone."""
+    if not command.startswith(IGNORE_DEL):
+        return command
+    keys = list(read_ignores())
+    key = command[len(IGNORE_DEL):]
+    return "/ignore del %d" % (keys.index(key) + 1) if key in keys else None
 
 
 def mismatches(expected, current):

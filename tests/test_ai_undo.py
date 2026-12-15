@@ -18,11 +18,13 @@ from ai_lib import config_assistant, snapshot  # noqa: E402
 from ai_lib.state import history, proposals, undo_stack  # noqa: E402
 
 
-def state(options=None, filters=None, aliases=None):
-    """A snapshot; option values are strings, or None for a null option."""
+def state(options=None, filters=None, aliases=None, ignores=None):
+    """A snapshot; option values are strings, or None for a null option;
+    ignores are (mask, server, channel) tuples in WeeChat's order."""
     return {"options": {name: ("" if value is None else value, value is None)
                         for name, value in (options or {}).items()},
-            "filters": dict(filters or {}), "aliases": dict(aliases or {})}
+            "filters": dict(filters or {}), "aliases": dict(aliases or {}),
+            "ignores": {"\t".join(row): row for row in (ignores or [])}}
 
 
 def restore(before, after):
@@ -229,6 +231,108 @@ class RestoreProxiesAndColors(unittest.TestCase):
         self.assertEqual(restore({"options": {"weechat.palette.100": "red"}},
                                  {"options": {}})[0],
                          ["/color alias 100 red"])
+
+
+TRIGGER = {"trigger.trigger.t.hook": "signal",
+           "trigger.trigger.t.arguments": "buffer_opened",
+           "trigger.trigger.t.conditions": "",
+           "trigger.trigger.t.regex": "",
+           "trigger.trigger.t.command": "/print hi",
+           "trigger.trigger.t.return_code": "ok",
+           "trigger.trigger.t.post_action": "none",
+           "trigger.trigger.t.enabled": "on"}
+
+
+class RestoreTriggers(unittest.TestCase):
+    def test_added_trigger_is_deleted(self):
+        self.assertEqual(restore({"options": {}}, {"options": TRIGGER})[0],
+                         ["/trigger del t"])
+
+    def test_changed_property(self):
+        after = dict(TRIGGER, **{"trigger.trigger.t.command": "/print x"})
+        self.assertEqual(restore({"options": TRIGGER}, {"options": after})[0],
+                         ['/set trigger.trigger.t.command "/print hi"'])
+
+    def test_deleted_trigger_is_recreated_with_everything(self):
+        commands = restore({"options": TRIGGER}, {"options": {}})[0]
+        self.assertEqual(commands[0], "/trigger addoff t signal")
+        self.assertIn('/set trigger.trigger.t.command "/print hi"', commands)
+        self.assertIn('/set trigger.trigger.t.regex ""', commands)
+        self.assertEqual(commands[-1], '/set trigger.trigger.t.enabled "on"')
+
+    def test_deleted_disabled_trigger_stays_disabled(self):
+        trigger = dict(TRIGGER, **{"trigger.trigger.t.enabled": "off"})
+        commands = restore({"options": trigger}, {"options": {}})[0]
+        self.assertEqual(commands[0], "/trigger addoff t signal")
+        self.assertNotIn("enabled", " ".join(commands))   # addoff is off
+
+    def test_renamed_trigger(self):
+        renamed = {k.replace(".t.", ".u."): v for k, v in TRIGGER.items()}
+        commands = restore({"options": TRIGGER}, {"options": renamed})[0]
+        self.assertEqual(commands[0], "/trigger addoff t signal")
+        self.assertEqual(commands[-1], "/trigger del u")
+
+    def test_trigger_name_with_dots(self):
+        self.assertEqual(restore({"options": {}}, {"options": {
+            "trigger.trigger.a.b.hook": "signal"}})[0], ["/trigger del a.b"])
+
+
+class RestoreNotifyAndIgnores(unittest.TestCase):
+    def test_created_notify_option_is_unset(self):
+        self.assertEqual(restore({"options": {}}, {"options": {
+            "weechat.notify.irc.libera.#c": "none"}})[0],
+            ["/unset weechat.notify.irc.libera.#c"])
+
+    def test_changed_and_removed_notify_options(self):
+        before = {"options": {"weechat.notify.irc.libera.#c": "message"}}
+        for after in ({"options": {"weechat.notify.irc.libera.#c": "none"}},
+                      {"options": {}}):
+            self.assertEqual(restore(before, after)[0], [
+                '/set weechat.notify.irc.libera.#c "message"'])
+
+    def test_added_ignore_is_deleted_by_content_not_by_number(self):
+        a, b, c = ("^a$", "*", "*"), ("^b$", "*", "*"), ("^c$", "libera", "#x")
+        key = lambda row: "\t".join(row)       # noqa: E731
+        self.assertEqual(restore({"ignores": [a]},
+                                 {"ignores": [a, b, c]})[0],
+                         ["/ignore del @" + key(b),
+                          "/ignore del @" + key(c)])
+
+    def test_resolve_turns_the_ignore_into_its_number_now(self):
+        weechat_ignores = fake_weechat.IGNORES
+        first = "^nasty$\t*\t*"
+        second = "^^spam.*$$\tlibera\t#chan"
+        self.assertEqual(snapshot.resolve("/ignore del @" + first),
+                         "/ignore del 1")
+        self.assertEqual(snapshot.resolve("/ignore del @" + second),
+                         "/ignore del 2")
+        saved = list(weechat_ignores)
+        weechat_ignores.reverse()               # the order changed meanwhile
+        try:
+            self.assertEqual(snapshot.resolve("/ignore del @" + first),
+                             "/ignore del 2")
+        finally:
+            weechat_ignores[:] = saved
+
+    def test_resolve_skips_an_ignore_that_is_gone(self):
+        self.assertIsNone(snapshot.resolve("/ignore del @^zzz$\t*\t*"))
+
+    def test_resolve_leaves_other_commands_alone(self):
+        self.assertEqual(snapshot.resolve("/ignore add re:a * *"),
+                         "/ignore add re:a * *")
+        self.assertEqual(snapshot.resolve('/set a.b "c"'), '/set a.b "c"')
+
+    def test_removed_ignore_is_added_back_as_a_regex(self):
+        a = ("^nasty$", "*", "*")
+        c = ("^^spam.*$$", "libera", "#x")
+        self.assertEqual(restore({"ignores": [a, c]}, {"ignores": []})[0], [
+            "/ignore add re:nasty * *",
+            "/ignore add re:^spam.*$ libera #x"])
+
+    def test_deleted_and_added_at_once(self):
+        a, b = ("^a$", "*", "*"), ("^b$", "*", "*")
+        self.assertEqual(restore({"ignores": [a]}, {"ignores": [b]})[0], [
+            "/ignore del @^b$\t*\t*", "/ignore add re:a * *"])
 
 
 ROW = (True, "*", "irc_join", "x")
