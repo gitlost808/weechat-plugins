@@ -77,6 +77,25 @@ or `max_history` drops it.
 /ai reject
 ```
 
+In short, for you and anyone you share this with:
+
+- **The AI can**: look at your settings, filters, bars, aliases, keys, triggers
+  and ignores (secrets are hidden from it), and propose changes to how
+  WeeChat looks, what is shown or hidden, notification levels, key bindings,
+  aliases, filters, triggers that only show things, ignores, proxies
+  (without passwords) and colors.
+- **The AI cannot**: run anything by itself (you read each command and run it
+  with `/ai apply`), see or set passwords and other secrets, change scripts,
+  plugins, relay, `/exec`, or this script's own settings, create triggers or
+  aliases that run arbitrary commands, join or leave channels for you, or
+  change what is on a server.
+- **You can always**: `/ai reject` to drop the proposals, `/ai undo` to revert
+  the last apply, and ask for an adjustment: the model is told what was
+  applied and what changed.
+
+What the AI is sent is listed further down. Applied changes are kept by
+WeeChat like any other (written to disk on exit or with `/save`).
+
 `/ai config` lets the model look up real WeeChat options and command help,
 and see what you have set up now (your filters, bars, aliases, key bindings
 and the options you changed from their defaults), through tool calling (it needs

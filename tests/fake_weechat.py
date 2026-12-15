@@ -153,6 +153,7 @@ class Recorder:
     def __init__(self):
         self.printed = []
         self.commands = []
+        self.urls = []
         self.config = {}
         self.command_result = WEECHAT_RC_OK
 
@@ -195,5 +196,7 @@ def install():
     w.prnt_date_tags = lambda buffer, date, tags, text: \
         recorder.printed.append(text)
     w.command = _command
+    w.string_eval_expression = lambda text, *rest: text
+    w.hook_url = lambda *args: recorder.urls.append(args) or "hook"
     sys.modules["weechat"] = w
     return w

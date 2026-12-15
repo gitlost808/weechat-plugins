@@ -34,7 +34,8 @@ python3 -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:
 ```
 
 Tests (standard library only, `tests/fake_weechat.py` stands in for `weechat`;
-they cover the `/ai config` safety checks):
+they cover the `/ai config` safety checks, undo, the read tools and the
+API paths with made-up replies, never a real model):
 
 ```sh
 python3 -m unittest discover -s tests
