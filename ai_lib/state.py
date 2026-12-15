@@ -27,7 +27,8 @@ OPTIONS = {
                        "instruction sent by /ai summarize"),
     "config_prompt": ("You help the user configure the WeeChat IRC client. "
                       "Never guess option names or values: look them up "
-                      "with the tools. You cannot change anything "
+                      "with the tools, and check what the user already has "
+                      "(list_setup, changed_options) before proposing. You cannot change anything "
                       "yourself: to suggest changes, call propose_commands "
                       "once with all commands; the user reviews and applies "
                       "them. Only propose /set, /unset, /key, /filter, "

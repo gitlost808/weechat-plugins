@@ -11,11 +11,11 @@ WEECHAT_RC_ERROR = -1
 
 
 def option(name, kind="string", value="", default="", null=0, minimum=0,
-           maximum=0, values="", description=""):
+           maximum=0, values="", description="", default_null=0):
     return {"full_name": name, "type": kind, "value": value,
             "default_value": default, "value_is_null": null, "min": minimum,
             "max": maximum, "string_values": values,
-            "description": description}
+            "description": description, "default_value_is_null": default_null}
 
 
 # options known to the fake WeeChat; tests may add to it
@@ -32,7 +32,13 @@ OPTIONS = [
     option("irc.server.libera.sasl_key", "string", "key.pem", ""),
     option("irc.server.libera.command", "string", "/msg nickserv x", ""),
     option("irc.server.libera.autojoin", "string", "#a", ""),
-    option("weechat.startup.command_after_plugins", "string", "", ""),
+    option("weechat.startup.command_after_plugins", "string",
+           "/msg nickserv identify hunter2", ""),
+    option("weechat.startup.command_before_plugins", "string",
+           "/print hello", ""),
+    option("irc.server.libera2.autojoin", "string", "#a,#b key1,key2", ""),
+    option("irc.server_default.autojoin", "string", "#c", ""),
+    option("sec.crypt.hash_algo", "enum", "sha512", "sha256"),
     option("weechat.plugin.autoload", "string", "*", "*"),
     option("script.scripts.url", "string", "https://x", "https://x"),
     option("sec.crypt.cipher", "enum", "aes256", "aes256",
@@ -49,6 +55,41 @@ OPTIONS = [
     option("exec.command.default_options", "string", "", ""),
     option("xfer.file.auto_accept_files", "boolean", "off", "off"),
     option("irc.server_default.proxy", "string", "", ""),
+    option("weechat.key.meta-x", "string", "/print K", "/buffer zoom"),
+    option("weechat.key.ctrl-a", "string", "/input move_beginning_of_line",
+           "/input move_beginning_of_line"),
+    option("weechat.key.meta-y", "string", "/msg nickserv identify hunter2",
+           "", default_null=1),
+    option("weechat.key.meta-z", "string", "/set irc.server.libera.password "
+           "hunter2", "", default_null=1),
+    option("weechat.key.meta-w", "string", "/print ok",
+           "/msg nickserv identify hunter2"),
+    option("weechat.bar.buflist.type", "enum", "root", "root"),
+    option("weechat.bar.buflist.position", "enum", "left", "left"),
+    option("weechat.bar.buflist.size", "integer", "0", "0"),
+    option("weechat.bar.buflist.items", "string", "buflist", "buflist"),
+    option("weechat.bar.buflist.priority", "integer", "100", "100"),
+    option("weechat.bar.my.bar.type", "enum", "window", "window"),
+    option("weechat.bar.my.bar.items", "string", "time", "time"),
+]
+
+# rows of the "filter" and "alias" infolists
+FILTERS = [
+    {"name": "joinquit", "enabled": 1, "buffer_name": "*",
+     "tags": "irc_join,irc_part,irc_quit", "regex": "*"},
+    {"name": "toto", "enabled": 0, "buffer_name": "irc.libera.#a",
+     "tags": "nick_toto", "regex": "x" * 300},
+]
+ALIASES = [
+    {"name": "j", "command": "/join"},
+    {"name": "jn", "command": "/join -noswitch $1"},
+    {"name": "jk", "command": "/join #a,#b key1,key2"},
+    {"name": "mk", "command": "/mode #a +k key1"},
+    {"name": "mo", "command": "/mode $channel +o $nick"},
+    {"name": "ns", "command": "/msg nickserv identify hunter2"},
+    {"name": "op", "command": "/oper me hunter2"},
+    {"name": "secretive", "command": "/set irc.look.part_message hunter2 "
+                                     "password"},
 ]
 
 
@@ -64,6 +105,10 @@ def infolist_get(name, pointer, arguments):
         # like WeeChat: the argument is a mask matched against the full name
         return Infolist([o for o in OPTIONS
                          if fnmatch.fnmatchcase(o["full_name"], arguments)])
+    if name == "filter":
+        return Infolist(list(FILTERS))
+    if name == "alias":
+        return Infolist(list(ALIASES))
     return Infolist([])
 
 

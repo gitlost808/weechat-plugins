@@ -23,6 +23,17 @@ DENIED_OPTION_RE = re.compile(r"^(weechat\.plugin\.|weechat\.startup\.command"
 # directly as /alias and /key do, so their values get the same body checks
 ALIAS_OPTION_RE = re.compile(r"^alias\.cmd\.")
 KEY_OPTION_RE = re.compile(r"^weechat\.key(_\w+)?\.")
+# options whose value is never shown: commands run at startup often log in
+HIDDEN_OPTION_RE = re.compile(r"^(weechat\.startup\.command|sec\.)")
+# autojoin is "#a,#b key1,key2": what follows the space are channel keys
+AUTOJOIN_RE = re.compile(r"(^|\.)autojoin$")
+# a channel key in a command: /join #chan key, /mode #chan +k key
+CHANNEL_KEY_RE = re.compile(r"\bjoin\s+(-\S+\s+)*[^\s-]\S*\s+[^\s-]"
+                            r"|\+\w*k\b", re.I)
+# commands that carry credentials: an alias or key running one is not shown
+SERVICES_RE = re.compile(r"nickserv|chanserv|authserv|\bidentify\b|\boper\b"
+                         r"|\blogin\b|\bauth\b|\bpass\b|\bghost\b|\bregain\b"
+                         r"|\brecover\b|\brelease\b|\bregister\b", re.I)
 # subcommands of a body command that can bind keys or run things
 BODY_DENIED_SUBCOMMANDS = {"buffer": ("set", "setauto", "setvar", "delvar")}
 # commands an alias or key binding the model proposes may run: the ones above
@@ -46,11 +57,23 @@ def read_option(il):
         "value": weechat.infolist_string(il, "value"),
         "default": weechat.infolist_string(il, "default_value"),
         "null": weechat.infolist_integer(il, "value_is_null"),
+        "default_null": weechat.infolist_integer(il, "default_value_is_null"),
         "min": weechat.infolist_integer(il, "min"),
         "max": weechat.infolist_integer(il, "max"),
         "values": weechat.infolist_string(il, "string_values"),
         "description": weechat.infolist_string(il, "description"),
     }
+
+
+def iter_options(mask):
+    """Yield the options whose full name matches the mask (* allowed)."""
+    il = weechat.infolist_get("option", "", mask)
+    try:
+        while il and weechat.infolist_next(il):
+            yield read_option(il)
+    finally:
+        if il:
+            weechat.infolist_free(il)
 
 
 def option_info(name):
@@ -65,12 +88,27 @@ def option_info(name):
     return info
 
 
+def shown_body(text):
+    """What an alias or key binding runs, unless it may hold a secret."""
+    if (SENSITIVE_RE.search(text) or SERVICES_RE.search(text)
+            or CHANNEL_KEY_RE.search(text)):
+        return "(hidden: may contain a credential)"
+    return text
+
+
 def shown_value(option, key="value"):
     """An option's value as the model may see it (secrets hidden)."""
-    if SENSITIVE_RE.search(option["name"]) and option[key] \
-            and not option[key].startswith("${sec."):
+    value, name = option[key], option["name"]
+    if SENSITIVE_RE.search(name) and value \
+            and not value.startswith("${sec."):
         return "(hidden)"
-    return "null" if option["null"] and key == "value" else option[key]
+    if HIDDEN_OPTION_RE.search(name) and value:
+        return "(hidden)"
+    if AUTOJOIN_RE.search(name) and " " in value:
+        return value.partition(" ")[0] + " (keys hidden)"
+    if ALIAS_OPTION_RE.search(name) or KEY_OPTION_RE.search(name):
+        return shown_body(value)    # e.g. an alias for /msg nickserv identify
+    return "null" if option["null"] and key == "value" else value
 
 
 def check_expressions(text):

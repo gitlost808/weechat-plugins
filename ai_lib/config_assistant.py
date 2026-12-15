@@ -7,6 +7,7 @@ import weechat
 
 from ai_lib import state
 from ai_lib.api import send_request
+from ai_lib.readers import changed_options, list_setup
 from ai_lib.safety import (check_command, option_info, read_option,
                            shown_value)
 from ai_lib.state import (history, opt, opt_int, proposals, undo_stack)
@@ -41,6 +42,24 @@ CONFIG_TOOLS = [
                        "command, e.g. \"filter\".",
         "parameters": {"type": "object", "properties": {
             "command": {"type": "string"}}, "required": ["command"]}}},
+    {"type": "function", "function": {
+        "name": "list_setup",
+        "description": "What the user has set up now, to check before "
+                       "proposing changes: filters, bars (with items and "
+                       "position), aliases (including WeeChat's own "
+                       "defaults), or keys (only those the user added or "
+                       "changed).",
+        "parameters": {"type": "object", "properties": {
+            "what": {"type": "string",
+                     "enum": ["filters", "bars", "aliases", "keys"]}},
+            "required": ["what"]}}},
+    {"type": "function", "function": {
+        "name": "changed_options",
+        "description": "Options the user changed from their default, "
+                       "matching a mask with * (e.g. \"buflist.*\", "
+                       "\"irc.look.*\"; empty = all).",
+        "parameters": {"type": "object", "properties": {
+            "mask": {"type": "string"}}}}},
     {"type": "function", "function": {
         "name": "propose_commands",
         "description": "Show commands to the user, who decides whether to "
@@ -175,6 +194,10 @@ def run_tool(call, request):
         result = format_option(option, True) if option else "no such option"
     elif name == "get_help":
         result = help_result(str(args.get("command", "")))
+    elif name == "list_setup":
+        result = list_setup(str(args.get("what", "")))
+    elif name == "changed_options":
+        result = changed_options(str(args.get("mask", "")))
     elif name == "propose_commands":
         result = propose_result(request, args)
     else:

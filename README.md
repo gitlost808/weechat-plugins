@@ -77,9 +77,10 @@ or `max_history` drops it.
 /ai reject
 ```
 
-`/ai config` lets the model look up real WeeChat options and command help
-through tool calling (it needs an API that supports tools, as OpenAI does), then
-propose commands. It cannot run anything: proposals are listed with numbers and
+`/ai config` lets the model look up real WeeChat options and command help,
+and see what you have set up now (your filters, bars, aliases, key bindings
+and the options you changed from their defaults), through tool calling (it needs
+an API that supports tools, as OpenAI does), then propose commands. It cannot run anything: proposals are listed with numbers and
 only `/ai apply` runs them. Set `config_tools` to `off` for servers without tool
 calling: matching options are then attached to the request and commands are read
 from a fenced block in the answer.
@@ -113,9 +114,18 @@ or with `/save`.
 
 What is sent: your request, the config prompt, the WeeChat version, and the
 names, values, defaults and descriptions of the options and commands the model
-looks up. Values of options that look secret (password, token, key, server
+looks up, and the filters, bars, aliases, key bindings and changed options it
+asks to see. Values of options that look secret (password, token, key, server
 `command`, ...) are replaced by `(hidden)`; references like `${sec.data.x}` are
-shown. Tool results are not kept in the history, only your request, the final
+shown. The commands of aliases and key bindings are hidden when they look like
+they carry a credential (`/msg nickserv identify ...`, `/oper`, words like
+password or token), startup commands and secured data are hidden, and
+channel keys after the space in `autojoin` are cut. What cannot be recognised
+is shown: a password typed into an ordinary command (`/set some.option
+hunter2`) or kept in an option whose name gives no hint, such as another
+script's `plugins.var.python.x.pw`. The model can list all changed options at
+once, so check `/set plugins.var.*` and similar for such values before using
+`/ai config`. Tool results are not kept in the history, only your request, the final
 answer and a note of what you applied.
 
 ### Options
