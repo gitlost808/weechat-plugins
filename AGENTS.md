@@ -1,7 +1,9 @@
 # weechat-plugins
 
-Independent WeeChat Python scripts, one file each. Each runs inside WeeChat's
-embedded Python and depends only on the standard library and `weechat`.
+Independent WeeChat Python scripts, one file each, except `ai.py`: it is a thin
+entry point (registration, hooks) and its code lives in `ai_lib/`. Each script
+runs inside WeeChat's embedded Python and depends only on the standard library
+and `weechat`.
 User-facing setup and usage live in `README.md`; update it when commands,
 options or behaviour change.
 
@@ -12,16 +14,30 @@ options or behaviour change.
 - When behaviour changes, bump the script's version in its `register()` call
   (`no_shorthand.py` keeps it in `VERSION`).
 - Settings live under `plugins.var.python.<script>.<option>`. A new option needs
-  a default and a description set at registration (`ai.py`: the `OPTIONS` dict).
+  a default and a description set at registration (`ai_lib/state.py`: the
+  `OPTIONS` dict).
+- `ai_lib` modules import each other absolutely (`from ai_lib.x import y`).
+  Numbers and flags that get rebound (`generation`, `next_request_id`,
+  `reasoning_refused`) live in `ai_lib/state.py` and are used as `state.<name>`;
+  lists and dicts are imported by name and mutated in place.
+- The `/ai config` safety checks are in `ai_lib/safety.py`. Change them only
+  together with `tests/test_ai_safety.py`.
 
 ## Verification
 
-There is no test suite or linter. Run these from the repository root.
+There is no linter. Run these from the repository root.
 
 Syntax:
 
 ```sh
-python3 -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' *.py
+python3 -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' *.py ai_lib/*.py
+```
+
+Tests (standard library only, `tests/fake_weechat.py` stands in for `weechat`;
+they cover the `/ai config` safety checks):
+
+```sh
+python3 -m unittest discover -s tests
 ```
 
 Logic: `weechat` is importable only inside WeeChat, so stub it before importing

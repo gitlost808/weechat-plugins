@@ -26,6 +26,10 @@ if your WeeChat data directory differs):
 ln -s "$PWD/ai.py" ~/.local/share/weechat/python/autoload/
 ```
 
+`ai.py` also needs the `ai_lib/` directory next to it. Linking the file is
+fine (the link is resolved), but copying `ai.py` alone is not: copy `ai_lib/`
+with it.
+
 ## ai.py
 
 ### Setup
