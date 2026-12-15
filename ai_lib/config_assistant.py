@@ -284,7 +284,8 @@ def config_reply(request, message):
         proposals[:] = request["proposals"]
         yellow = " \t" + weechat.color("yellow")
         print_lines(buffer, yellow, "proposed commands: run them with "
-                    "/ai apply [all|<n>...], drop them with /ai reject")
+                    "/ai apply [all|<n>...], drop them with /ai reject; "
+                    "/ai undo reverts an apply")
         for number, proposal in enumerate(proposals, 1):
             text = "%d. %s" % (number, proposal["command"])
             if proposal["explanation"]:

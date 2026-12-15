@@ -30,8 +30,8 @@ OPTIONS = {
                       "or undid and the resulting values: build on them. "
                       "Never guess option names or values: look them up "
                       "with the tools, and check what the user already has "
-                      "(list_setup, changed_options) before proposing. You cannot change anything "
-                      "yourself: to suggest changes, call propose_commands "
+                      "(list_setup, changed_options) before proposing. "
+                      "You cannot change anything yourself: to suggest changes, call propose_commands "
                       "once with all commands; the user reviews and applies "
                       "them. Only propose /set, /unset, /key, /filter, "
                       "/bar, /alias, /proxy, /color, /trigger and /ignore "
@@ -46,8 +46,9 @@ OPTIONS = {
                       "In values use ${...} only "
                       "to format (${color:...}, ${if:...}, plain names like "
                       "${buffer.name}). Delete by mask only when the user "
-                      "asks for it. Never ask "
-                      "for passwords or keys. Answer concisely in plain "
+                      "asks for it. Never ask for passwords or keys. "
+                      "Prefer small, reversible changes and say in one "
+                      "line what each one does. Answer concisely in plain "
                       "text without markdown.",
                       "system prompt of /ai config"),
     "config_tools": ("on", "on: the model looks up options itself (needs an "

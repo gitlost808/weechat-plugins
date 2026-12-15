@@ -303,5 +303,52 @@ class WithoutTools(Base):
         self.assertIn("not allowed", self.printed())
 
 
+class Conversation(Base):
+    """"make it less cluttered", apply, then "tighten it": the second
+    request carries what the first apply did, and the proposals of the first
+    round are replaced. The model's replies are scripted."""
+
+    def propose_reply(self, command):
+        return reply(tool_calls=[call("propose_commands", commands=[{
+            "command": command, "explanation": "x"}])])
+
+    def test_propose_apply_then_adjust(self):
+        from ai_lib import snapshot
+        saved = snapshot.take
+        before = {"options": {"irc.look.smart_filter": ("on", False)},
+                  "filters": {}, "aliases": {}, "ignores": {}}
+        after = {"options": {"irc.look.smart_filter": ("off", False)},
+                 "filters": {}, "aliases": {}, "ignores": {}}
+        states = [before, after, after, after]
+        snapshot.take = lambda: states.pop(0) if len(states) > 1 \
+            else states[0]
+        try:
+            config_assistant.config("make it less cluttered")
+            responses.url_cb("1", "", {}, self.propose_reply(
+                "/set irc.look.smart_filter off"))
+            responses.url_cb("2", "", {}, reply("Done: smart filter off."))
+            self.assertEqual(len(proposals), 1)
+            config_assistant.apply_proposals("all")
+            self.assertEqual(fake_weechat.recorder.commands[-1],
+                             "/set irc.look.smart_filter off")
+
+            config_assistant.config("a bit tighter")
+            messages = self.sent()[-1]["messages"]
+            notes = [m["content"] for m in messages if m["role"] == "user"]
+            self.assertEqual(notes[0], "make it less cluttered")
+            self.assertIn("Resulting changes: irc.look.smart_filter: "
+                          "on -> off", notes[1])
+            self.assertEqual(notes[2], "a bit tighter")
+            self.assertEqual(messages[-3]["content"], "Done: smart filter "
+                             "off.")
+            responses.url_cb("3", "", {}, self.propose_reply(
+                "/set irc.look.nick_completion_smart 1"))
+            responses.url_cb("4", "", {}, reply("Longer delay."))
+            self.assertEqual([p["command"] for p in proposals],
+                             ["/set irc.look.nick_completion_smart 1"])
+        finally:
+            snapshot.take = saved
+
+
 if __name__ == "__main__":
     unittest.main()
