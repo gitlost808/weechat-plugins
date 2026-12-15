@@ -40,6 +40,15 @@ OPTIONS = [
     option("plugins.var.python.ai.api_key", "string", "sk-live", ""),
     option("plugins.var.python.ai.model", "string", "gpt", ""),
     option("plugins.var.python.other.token", "string", "", ""),
+    option("alias.cmd.j", "string", "/join", "/join"),
+    option("weechat.key.meta-q", "string", "/buffer #weechat", ""),
+    option("weechat.key_search.f12", "string", "/input search_stop", ""),
+    option("weechat.key_mouse.@chat:button1", "string", "/window 1", ""),
+    option("relay.network.bind_address", "string", "", ""),
+    option("fifo.file.enabled", "boolean", "on", "on"),
+    option("exec.command.default_options", "string", "", ""),
+    option("xfer.file.auto_accept_files", "boolean", "off", "off"),
+    option("irc.server_default.proxy", "string", "", ""),
 ]
 
 

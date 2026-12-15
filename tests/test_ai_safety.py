@@ -31,6 +31,11 @@ def allowed(command):
     return safety.check_command(command) == (command.strip(), None)
 
 
+def ai_reason(command):
+    """The reason a command is refused, or None if it is allowed."""
+    return safety.check_command(command)[1]
+
+
 def refusal(command):
     """The reason a command is refused; fails the test if it is not."""
     result, reason = safety.check_command(command)
@@ -81,9 +86,9 @@ class CheckCommandShape(Base):
                      "/ set irc.look.smart_filter on", "/"):
             self.assertIn("not allowed", refusal(text), text)
 
-    def test_other_allowed_commands_pass_unchecked(self):
-        # documents current behaviour: only /set and /unset look at
-        # their arguments; the user still reviews every proposal
+    def test_other_allowed_commands_pass(self):
+        # harmless forms of these need no argument checks (see CheckBodies
+        # and CheckIrreversible for the ones that do)
         for text in ("/key bind meta-x /help", "/filter add a * * x",
                      "/bar add b root top 1 0 [time]", "/alias add h /help",
                      "/proxy add p http 127.0.0.1 8080",
@@ -139,9 +144,11 @@ class CheckCommandOptions(Base):
                      "irc.server.libera.sasl_key",
                      "irc.server.libera.command",
                      "plugins.var.python.other.token"):
-            for text in ("/set %s x" % name, "/unset %s" % name,
-                         "/set %s ${sec.data.x}" % name):
+            for text in ("/set %s x" % name, "/unset %s" % name):
                 self.assertIn("holds a secret", refusal(text), text)
+            # a reference to a secure value is refused as well
+            self.assertIn("secret",
+                          refusal("/set %s ${sec.data.x}" % name))
 
     def test_checks_run_on_the_option_not_the_text_around_it(self):
         # extra spaces or tabs between the words change nothing
@@ -158,6 +165,241 @@ class CheckCommandOptions(Base):
                       refusal("/set irc.look.server_buffer sideways"))
         self.assertIn("takes 0..2",
                       refusal("/set irc.look.nick_completion_smart 7"))
+
+
+class CheckExpressions(Base):
+    """${...} is evaluated by WeeChat in many options: it can read any
+    option (passwords too), build names from other expressions and evaluate
+    strings again, so only formatting expressions get through."""
+
+    def set_part_message(self, value):
+        return "/set irc.look.part_message " + value
+
+    def test_reading_secrets_is_refused(self):
+        for value in ("${sec.data.pw}", "${ sec.data.pw }",
+                      "bye ${irc.server.libera.password}",
+                      "${irc.server.libera.sasl_password}",
+                      "${plugins.var.python.ai.api_key}",
+                      "${irc.server.libera.command}",
+                      "${weechat.plugin.autoload}"):
+            self.assertIn("secret", refusal(self.set_part_message(value)),
+                          value)
+
+    def test_building_names_is_refused(self):
+        for value in ("${irc.server.libera.pass${raw:word}}",
+                      "${${raw:sec}.data.pw}",
+                      "${if:1?${irc.server.libera.pass${raw:word}}:x}"):
+            self.assertIn("may not build",
+                          refusal(self.set_part_message(value)), value)
+
+    def test_evaluating_again_and_other_sources_is_refused(self):
+        for value in ("${eval:${raw:$}{irc.server.libera.password}}",
+                      "${eval_cond:1}", "${env:HOME}", "${hdata:irc_server}",
+                      "${info:version}", "${modifier:x,y,z}",
+                      "${hdata_update:a,b}", "${unknown:x}"):
+            self.assertIn("not allowed",
+                          refusal(self.set_part_message(value)), value)
+
+    def test_unbalanced_expressions_are_refused(self):
+        for value in ("${color:red", "bye ${", "${if:1?${a}:b"):
+            self.assertIn("unbalanced",
+                          refusal(self.set_part_message(value)), value)
+
+    def test_formatting_expressions_pass(self):
+        # the kind of thing buflist, bars and formats need
+        for value in ("${color:red}bye${color:reset}",
+                      "${if:${buffer.active}?>:}${buffer.name}",
+                      "${format_buffer}", "${nick} left",
+                      "${cut:10,...,${buffer.name}}", "${raw:x}"):
+            self.assertTrue(allowed(self.set_part_message(value)), value)
+
+    def test_every_allowed_command_is_checked(self):
+        for text in ("/bar add b root top 1 0 ${sec.data.pw}",
+                     "/filter add f * * ${irc.server.libera.password}",
+                     "/alias add x /msg a ${irc.server.libera.password}",
+                     "/key bind meta-x /msg a ${eval:x}",
+                     "/color alias 100 ${env:HOME}"):
+            self.assertIsNotNone(ai_reason(text), text)
+
+
+class CheckBodies(Base):
+    """An alias or key binding runs a command later, so its body is
+    checked like a proposed command and limited to harmless commands."""
+
+    def test_harmless_bodies_pass(self):
+        for text in ("/alias add j /join",
+                     "/alias add j join $1",         # slash is optional
+                     "/alias add hello /msg $1 hello $2-",
+                     "/alias addreplace w /window splith",
+                     "/alias addcompletion %%nick gr /msg $1",
+                     "/alias add nothing",
+                     "/key bind meta-q /buffer #weechat",
+                     "/key bind meta-q \" /buffer #weechat \"",
+                     "/key bindctxt search f12 /clear",
+                     "/key bindctxt mouse @chat:button1 /msg nickserv info",
+                     "/key bind meta-x -",
+                     "/key bind meta-x",           # shows the binding
+                     "/key unbind meta-x", "/key reset meta-x"):
+            self.assertTrue(allowed(text), text)
+
+    def test_dangerous_bodies_are_refused(self):
+        for text in ("/alias add x /exec -sh id",
+                     "/alias add x exec -sh id",
+                     "/alias add x /quit",
+                     "/alias add x /script install evil.py",
+                     "/alias add x /python load evil.py",
+                     "/alias add x /plugin unload irc",
+                     "/alias add x /relay add x 9000",
+                     "/alias add x /eval -s /quit",
+                     "/alias add x /trigger add t signal x",
+                     "/alias add x /mute /exec -sh id",
+                     "/alias add x /wait 1 /exec -sh id",
+                     "/alias add x /repeat 3 /quit",
+                     "/alias add x /allbuf /exec id",
+                     "/alias add x /command irc /quit",
+                     "/alias add x /input return",
+                     "/alias add x /secure passphrase abc",
+                     "/alias add x /upgrade",
+                     "/alias add x hello there",
+                     "/alias addcompletion %%nick x /exec -sh id",
+                     "/alias addreplace x /EXEC -sh id",
+                     "/key bind meta-x /exec -sh id",
+                     "/key bindctxt mouse @chat:button1 /exec -sh id",
+                     "/key bind meta-x \"/exec -sh id\""):
+            self.assertIn("may not run", refusal(text), text)
+
+    def test_keys_need_a_command(self):
+        for text in ("/key bind meta-x hello there",
+                     "/key bind meta-x //quit",
+                     "/key bind @chat:button1 hsignal:x",
+                     "/key bindctxt mouse @chat:button1 hsignal:x"):
+            self.assertIn("must start with a single /", refusal(text), text)
+
+    def test_alias_with_double_slash_is_refused(self):
+        self.assertIn("must start with a single /",
+                      refusal("/alias add x //quit"))
+
+    def test_bodies_get_the_checks_of_their_command(self):
+        for text in ("/alias add x /set irc.server.libera.password $1",
+                     "/alias add x /unset irc.server.libera.sasl_key",
+                     "/alias add x /set weechat.plugin.autoload $1",
+                     "/alias add x /set irc.look.gone $1",
+                     "/alias add x /set $1 $2",
+                     "/key bind meta-x /set plugins.var.python.ai.api_key x",
+                     "/alias add x /alias add y /exec id",
+                     "/key bind meta-x /alias add y /exec id",
+                     "/alias add x /key resetall -yes",
+                     "/alias add x /filter del *"):
+            self.assertIsNotNone(ai_reason(text), text)
+
+    def test_arguments_are_fine_in_bodies(self):
+        # $1 etc. stand for arguments that are not known yet
+        self.assertTrue(allowed("/alias add sf /set irc.look.smart_filter $1"))
+        self.assertTrue(allowed("/alias add sf /set irc.look.smart_filter "
+                                "toggle"))
+        # but a known-bad value is refused
+        self.assertIn("on, off or toggle",
+                      refusal("/alias add sf /set irc.look.smart_filter "
+                              "maybe"))
+        # and top-level commands do not get this leniency
+        self.assertIn("on, off or toggle",
+                      refusal("/set irc.look.smart_filter $1"))
+
+
+class CheckBodyOptions(Base):
+    """/set writes alias and key bodies as directly as /alias and /key."""
+
+    def test_dangerous_values_are_refused(self):
+        for text in ("/set alias.cmd.j /exec -sh id",
+                     "/set alias.cmd.j exec -sh id",
+                     "/set alias.cmd.j /quit",
+                     "/set alias.cmd.j hello there",
+                     "/set alias.cmd.j //quit",
+                     "/set weechat.key.meta-q /exec -sh id",
+                     "/set weechat.key.meta-q \"/exec -sh id\"",
+                     "/set weechat.key.meta-q hello",
+                     "/set weechat.key_search.f12 /exec -sh id",
+                     "/set weechat.key_mouse.@chat:button1 /exec -sh id",
+                     "/set alias.cmd.j /alias add x /exec id",
+                     "/set alias.cmd.j /set irc.server.libera.password x",
+                     "/set alias.cmd.j /set irc.look.part_message ${env:X}"):
+            self.assertIsNotNone(ai_reason(text), text)
+
+    def test_harmless_values_pass(self):
+        for text in ("/set alias.cmd.j /join -noswitch $1",
+                     "/set alias.cmd.j join $1",
+                     "/set weechat.key.meta-q /buffer #weechat",
+                     "/set weechat.key.meta-q \"/buffer #weechat \"",
+                     "/set weechat.key_search.f12 /clear",
+                     "/set weechat.key_mouse.@chat:button1 /window 2",
+                     "/set weechat.key.meta-q -",
+                     "/unset alias.cmd.j", "/unset weechat.key.meta-q"):
+            self.assertTrue(allowed(text), text)
+
+    def test_other_string_options_are_not_treated_as_bodies(self):
+        self.assertTrue(allowed("/set irc.look.part_message hello there"))
+
+
+class CheckDeniedAreas(Base):
+    def test_options_that_run_or_expose_things_are_refused(self):
+        for name in ("relay.network.bind_address", "fifo.file.enabled",
+                     "exec.command.default_options",
+                     "xfer.file.auto_accept_files"):
+            for text in ("/set %s x" % name, "/unset %s" % name):
+                self.assertIn("may not be changed", refusal(text), text)
+
+    def test_buffer_properties_cannot_be_set_from_a_body(self):
+        for text in ("/alias add x /buffer set key_bind_meta-z /exec id",
+                     "/alias add x buffer setauto key_bind_meta-z /exec id",
+                     "/alias add x /buffer setvar a b",
+                     "/key bind meta-x /BUFFER SET input /quit",
+                     "/set alias.cmd.j /buffer set key_bind_meta-z /exec id"):
+            self.assertIn("may not run /buffer", refusal(text), text)
+        for text in ("/alias add x /buffer #weechat", "/alias add x /buffer "
+                     "clear", "/alias add x /buffer get title",
+                     "/key bind meta-x /buffer +1"):
+            self.assertTrue(allowed(text), text)
+
+    def test_subcommands_are_matched_case_insensitively(self):
+        # WeeChat rejects upper-case subcommands today; keep it that way
+        # if it ever accepts them
+        self.assertIsNotNone(ai_reason("/alias ADD x /exec id"))
+        self.assertIsNotNone(ai_reason("/alias Addreplace x /exec id"))
+        self.assertIsNotNone(ai_reason("/key BIND meta-x /exec id"))
+        self.assertIsNotNone(ai_reason("/key BINDCTXT mouse x /exec id"))
+        self.assertIsNotNone(ai_reason("/key RESETALL -yes"))
+        self.assertIsNotNone(ai_reason("/filter DEL *"))
+        self.assertIsNotNone(ai_reason("/proxy ADD p socks5 h 1 u pw"))
+        self.assertIsNotNone(ai_reason("/proxy SET p PASSWORD x"))
+
+
+class CheckIrreversible(Base):
+    """Until there is a revert, things that can't be recreated from the
+    proposal are for the user to do."""
+
+    def test_deleting_by_mask_is_refused(self):
+        for text in ("/alias del *", "/alias del a*", "/alias del a b*",
+                     "/filter del *", "/bar del *", "/bar del input *",
+                     "/proxy del *"):
+            self.assertIn("by mask", refusal(text), text)
+
+    def test_deleting_by_name_is_allowed(self):
+        for text in ("/alias del j", "/filter del joinquit", "/bar del mybar",
+                     "/proxy del local"):
+            self.assertTrue(allowed(text), text)
+
+    def test_key_resetall_is_refused(self):
+        for text in ("/key resetall -yes", "/key resetall -yes mouse"):
+            self.assertIn("all your key bindings", refusal(text), text)
+
+    def test_proxy_password_is_refused(self):
+        for text in ("/proxy add p socks5 h 1080 user pass",
+                     "/proxy addreplace p socks5 h 1080 user pass",
+                     "/proxy set p password x"):
+            self.assertIn("secret", refusal(text), text)
+        for text in ("/proxy add p socks5 h 1080 user",
+                     "/proxy set p ipv6 force", "/proxy set p username me"):
+            self.assertTrue(allowed(text), text)
 
 
 class CheckValue(Base):

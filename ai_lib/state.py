@@ -31,7 +31,11 @@ OPTIONS = {
                       "yourself: to suggest changes, call propose_commands "
                       "once with all commands; the user reviews and applies "
                       "them. Only propose /set, /unset, /key, /filter, "
-                      "/bar, /alias, /proxy and /color commands. Never ask "
+                      "/bar, /alias, /proxy and /color commands. An alias "
+                      "or key may only run harmless commands such as /join, "
+                      "/msg, /buffer or /window. In values use ${...} only "
+                      "to format (${color:...}, ${if:...}, plain names like "
+                      "${buffer.name}). Never delete by mask. Never ask "
                       "for passwords or keys. Answer concisely in plain "
                       "text without markdown.",
                       "system prompt of /ai config"),

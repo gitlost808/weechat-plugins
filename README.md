@@ -92,7 +92,20 @@ Proposals are checked first and again on apply:
   and range
 - options holding secrets (passwords, keys, tokens, server `command`) cannot
   be set, and `plugins.var.python.ai.*`, `weechat.plugin.*`, `script.*`,
-  `sec.*` and `weechat.startup.command_*` cannot be changed
+  `sec.*`, `relay.*`, `fifo.*`, `exec.*`, `xfer.file.auto_accept*` and
+  `weechat.startup.command_*` cannot be changed
+- `${...}` expressions are limited to formatting (`${color:...}`, `${if:...}`,
+  plain names such as `${buffer.name}`): WeeChat can read any option, including
+  passwords, through `${...}`, so `${sec.*}`, `${env:...}`, `${eval:...}`,
+  names built from other expressions and references to secret options are
+  refused
+- an alias or key binding may only run harmless commands (`/join`, `/msg`,
+  `/buffer`, `/window`, ... and the commands above, checked like top-level
+  ones), never `/exec`, `/script`, `/eval`, `/trigger`, `/wait` and the like;
+  a key must bind a command starting with `/`; the same applies to the options
+  that hold them (`/set alias.cmd.*`, `/set weechat.key*.*`)
+- things that can't be undone yet are left to you: deleting by mask
+  (`/alias del *`, `/filter del *`, ...), `/key resetall` and proxy passwords
 
 `/ai undo` restores the options changed by the last `/ai apply` (not
 `/key`, `/filter`, `/bar`, `/alias`, ...). Changes are written to disk on exit

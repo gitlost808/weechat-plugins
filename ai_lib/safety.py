@@ -17,7 +17,25 @@ SENSITIVE_RE = re.compile(r"password|passwd|passphrase|secret|token|api_key"
                           r"|sasl_key|_key$|\.command$", re.I)
 # options it may not change: they load code, run commands or reach the API
 DENIED_OPTION_RE = re.compile(r"^(weechat\.plugin\.|weechat\.startup\.command"
-                              r"|script\.|sec\.|plugins\.var\.python\.ai\.)")
+                              r"|script\.|sec\.|plugins\.var\.python\.ai\."
+                              r"|relay\.|fifo\.|exec\.|xfer\.file\.auto_accept)")
+# options that hold what an alias or key binding runs: /set writes them as
+# directly as /alias and /key do, so their values get the same body checks
+ALIAS_OPTION_RE = re.compile(r"^alias\.cmd\.")
+KEY_OPTION_RE = re.compile(r"^weechat\.key(_\w+)?\.")
+# subcommands of a body command that can bind keys or run things
+BODY_DENIED_SUBCOMMANDS = {"buffer": ("set", "setauto", "setvar", "delvar")}
+# commands an alias or key binding the model proposes may run: the ones above
+# (checked like top-level ones) and these, which are harmless to bind
+BODY_COMMANDS = CONFIG_COMMANDS + (
+    "help", "join", "part", "msg", "query", "me", "notice", "nick", "away",
+    "whois", "names", "topic", "mode", "list", "invite", "kick", "quote",
+    "buffer", "window", "close", "clear", "hotlist", "layout", "print")
+# ${...} expressions that only format text; every other form (sec.*, env:,
+# eval:, hdata:, info: ...) can read secrets or run code
+SAFE_EXPRESSIONS = ("color", "if", "raw", "esc", "cut", "cutscr", "repeat",
+                    "rev", "revscr", "lower", "upper", "chars", "length",
+                    "lengthscr", "calc", "date", "translate")
 
 
 def read_option(il):
@@ -55,8 +73,124 @@ def shown_value(option, key="value"):
     return "null" if option["null"] and key == "value" else option[key]
 
 
-def check_command(command):
-    """Return (command, None) if it may be proposed, else (None, reason)."""
+def check_expressions(text):
+    """Return a reason if text has a ${...} expression that could read
+    secrets or run code, else None.
+
+    WeeChat evaluates ${option} (any option, passwords included), builds
+    names from nested expressions and evaluates strings again with
+    ${eval:...}, so this accepts only formatting expressions
+    (SAFE_EXPRESSIONS) and plain names that are not sensitive.
+    """
+    pos = text.find("${")
+    while pos != -1:
+        depth = 0
+        for end in range(pos + 1, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            if depth == 0:
+                break
+        else:
+            return "unbalanced ${...} expression"
+        body = text[pos + 2:end].strip()
+        head, colon, _ = body.partition(":")
+        head = head.strip()
+        if "${" in head:
+            return "${...} may not build the name of another expression"
+        if colon and head not in SAFE_EXPRESSIONS:
+            return "${%s:...} is not allowed here" % head
+        if not colon and (SENSITIVE_RE.search(body)
+                          or DENIED_OPTION_RE.search(body)):
+            return "${%s} would read a secret" % body
+        pos = text.find("${", pos + 2)
+    return None
+
+
+def check_body(body, slash_optional):
+    """Check the command an alias or key binding runs.
+
+    The alias or key is run later, by the user or by a trigger, so the body
+    gets the same checks as a proposed command, plus an allowlist of what
+    it may run. Returns a reason or None.
+    """
+    body = body.strip()
+    if len(body) >= 2 and body[0] == body[-1] == '"':
+        body = body[1:-1].strip()           # /key quotes spaces this way
+    if not body:
+        return None
+    if body.startswith("//") or not (slash_optional
+                                     or body.startswith("/") or body == "-"):
+        return "the command it runs must start with a single /"
+    if body == "-":
+        return None                         # /key: disables the key
+    body = "/" + body.lstrip("/") if slash_optional else body
+    name = body[1:].partition(" ")[0].lower()
+    if name not in BODY_COMMANDS:
+        return "an alias or key may not run /%s (allowed: %s)" % (
+            name, ", ".join("/" + c for c in BODY_COMMANDS))
+    if name in CONFIG_COMMANDS:
+        return check_command(body, nested=True)[1]
+    sub = body[1:].partition(" ")[2].split(None, 1)[:1]
+    if sub and sub[0].lower() in BODY_DENIED_SUBCOMMANDS.get(name, ()):
+        return "an alias or key may not run /%s %s" % (name, sub[0])
+    return None
+
+
+def check_alias(rest):
+    sub, _, args = rest.partition(" ")
+    sub = sub.lower()
+    if sub == "del" and "*" in args:
+        return "deleting by mask can't be undone yet: delete them yourself"
+    # add|addreplace <name> [<command>]; addcompletion|addreplacecompletion
+    # <completion> <name> [<command>]
+    words = {"add": 1, "addreplace": 1, "addcompletion": 2,
+             "addreplacecompletion": 2}.get(sub)
+    parts = args.split(None, words) if words else []
+    if words and len(parts) > words:
+        return check_body(parts[words], True)
+    return None
+
+
+def check_key(rest):
+    sub, _, args = rest.partition(" ")
+    sub = sub.lower()
+    if sub == "resetall":
+        return "this deletes all your key bindings: do it yourself"
+    # bind <key> [<command>]; bindctxt <context> <key> [<command>]
+    words = {"bind": 1, "bindctxt": 2}.get(sub)
+    parts = args.split(None, words) if words else []
+    if words and len(parts) > words:
+        return check_body(parts[words], False)
+    return None
+
+
+def check_delete(rest):
+    sub, _, args = rest.partition(" ")
+    if sub.lower() == "del" and "*" in args:
+        return "deleting by mask can't be undone yet: delete them yourself"
+    return None
+
+
+def check_proxy(rest):
+    parts = [word.lower() for word in rest.split()]
+    if parts[:1] in (["add"], ["addreplace"]) and len(parts) > 6:
+        return "a proxy password is a secret: set it yourself"
+    if parts[:1] == ["set"] and parts[2:3] == ["password"]:
+        return "a proxy password is a secret: set it yourself"
+    return check_delete(rest)
+
+
+# checks for the allowed commands other than /set and /unset
+COMMAND_CHECKS = {"alias": check_alias, "key": check_key,
+                  "filter": check_delete, "bar": check_delete,
+                  "proxy": check_proxy}
+
+
+def check_command(command, nested=False):
+    """Return (command, None) if it may be proposed, else (None, reason).
+
+    nested: the command is the body of an alias or key, where $1, $* ...
+    stand for arguments that are not known yet.
+    """
     command = command.strip()
     if not command.startswith("/") or command.startswith("//"):
         return None, "not a command"
@@ -67,8 +201,13 @@ def check_command(command):
     if name not in CONFIG_COMMANDS:
         return None, "/%s is not allowed (allowed: %s)" % (
             name, ", ".join("/" + c for c in CONFIG_COMMANDS))
+    reason = check_expressions(command)
+    if reason:
+        return None, reason
     if name not in ("set", "unset"):
-        return command, None
+        check = COMMAND_CHECKS.get(name)
+        reason = check(rest.strip()) if check else None
+        return (None, reason) if reason else (command, None)
     parts = rest.split(None, 1)
     if not parts:
         return None, "missing option"
@@ -86,7 +225,14 @@ def check_command(command):
         return command, None
     if len(parts) < 2:
         return None, "missing value"
-    reason = check_value(option, parts[1].strip())
+    value = parts[1].strip()
+    if ALIAS_OPTION_RE.search(option["name"]):
+        reason = check_body(value, True)
+    elif KEY_OPTION_RE.search(option["name"]):
+        reason = check_body(value, False)
+    else:
+        reason = None if nested and "$" in value \
+            else check_value(option, value)
     return (None, reason) if reason else (command, None)
 
 
