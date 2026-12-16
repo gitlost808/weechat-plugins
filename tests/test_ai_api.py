@@ -277,6 +277,40 @@ class ConfigReplies(Base):
         self.assertEqual(history, [])
 
 
+class ModelDescribesInsteadOfProposing(Base):
+    """Seen with a real model: it lists the commands in its answer and never
+    calls propose_commands, so there is nothing to apply."""
+
+    def test_it_is_asked_once_to_propose_them(self):
+        config_assistant.config("quiet")
+        responses.url_cb("1", "", {}, reply(
+            "Try:\n1. /set irc.look.smart_filter on - hide joins"))
+        self.assertIn("asking it to propose them", self.printed())
+        nudge = self.sent()[1]["messages"]
+        self.assertIn("call propose_commands", nudge[-1]["content"])
+        self.assertEqual(nudge[-2]["role"], "assistant")
+        responses.url_cb("2", "", {}, reply(tool_calls=[call(
+            "propose_commands", commands=[{
+                "command": "/set irc.look.smart_filter on",
+                "explanation": "hide joins"}])]))
+        responses.url_cb("3", "", {}, reply("Proposed."))
+        self.assertEqual([p["command"] for p in proposals],
+                         ["/set irc.look.smart_filter on"])
+
+    def test_it_is_not_asked_twice(self):
+        config_assistant.config("quiet")
+        text = "Try /set irc.look.smart_filter on"
+        responses.url_cb("1", "", {}, reply(text))
+        responses.url_cb("2", "", {}, reply(text))
+        self.assertEqual(len(fake_weechat.recorder.urls), 2)
+        self.assertEqual(proposals, [])
+
+    def test_plain_answers_are_left_alone(self):
+        config_assistant.config("what is a filter")
+        responses.url_cb("1", "", {}, reply("A filter hides lines."))
+        self.assertEqual(len(fake_weechat.recorder.urls), 1)
+
+
 class WithoutTools(Base):
     """config_tools off: no tool calls; the model answers with a code block
     and the commands in it are proposed after the same checks."""

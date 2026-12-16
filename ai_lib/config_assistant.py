@@ -213,6 +213,12 @@ def config_system(tools):
         "" if tools else NO_TOOLS_NOTE)
 
 
+# a command from the allowed set written out in an answer
+COMMAND_IN_TEXT = re.compile(
+    r"(?m)(?:^|\s)/(?:set|unset|key|filter|bar|alias|proxy|color|trigger"
+    r"|ignore)\s")
+
+
 def send_config(request):
     tools = request["tools"]
     send_request(request["messages"], request, get_buffer(),
@@ -279,6 +285,22 @@ def config_reply(request, message):
                 if reason:
                     print_error(buffer, "%s: %s" % (line, reason))
     if request["generation"] != state.generation:
+        return
+    if (request["tools"] and not request["proposals"]
+            and not request.get("nudged") and COMMAND_IN_TEXT.search(answer)):
+        # some models describe the commands instead of calling
+        # propose_commands, which leaves nothing to review and apply: ask
+        # once for the real call
+        request["nudged"] = True
+        request["messages"] += [
+            {"role": "assistant", "content": answer},
+            {"role": "user", "content": "You listed commands in text, but "
+             "nothing can be reviewed or applied until you call "
+             "propose_commands. Call it now with exactly those commands."}]
+        print_lines(buffer, " \t" + weechat.color("darkgray"),
+                    "the model listed commands without proposing them, "
+                    "asking it to propose them")
+        send_config(request)
         return
     if request["proposals"]:
         proposals[:] = request["proposals"]
