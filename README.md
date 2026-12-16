@@ -124,8 +124,8 @@ Proposals are checked first and again on apply:
   built-in triggers that keep typed passwords off the screen and out of the
   logs (`cmd_pass`, `cmd_pass_register`, `msg_auth`, `server_pass`) cannot be
   changed, disabled or deleted, nor can the arguments or regex of any
-  existing `modifier` trigger, and triggers are not deleted or disabled by
-  mask
+  existing `modifier` trigger, and triggers are deleted, disabled or toggled by
+  name only (no mask, no `-all`; every name is checked)
 - `/ignore` takes `add`, `del` and `list`
 - `/set` and `/unset` need an existing option and a value of the right type
   and range

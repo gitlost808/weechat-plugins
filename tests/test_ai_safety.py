@@ -408,6 +408,16 @@ class CheckTriggers(Base):
                      "/trigger toggle cmd_*", "/trigger del *pass"):
             self.assertIn("not a mask", refusal(text), text)
 
+    def test_several_names_and_all_are_checked(self):
+        for text in ("/trigger del t1 cmd_pass", "/trigger disable t1 msg_auth",
+                     "/trigger toggle server_pass t1",
+                     "/trigger del -all", "/trigger disable -all",
+                     "/trigger toggle -all"):
+            self.assertIsNotNone(ai_reason(text), text)
+        self.assertTrue(allowed("/trigger del t1 t2"))
+        self.assertTrue(allowed("/trigger enable -all"))
+        self.assertTrue(allowed("/trigger restart t1"))
+
     def test_existing_modifier_triggers_cannot_be_repurposed(self):
         # t2 is a modifier trigger in the fake: changing what message it
         # sees and how it rewrites it would rewrite what you send

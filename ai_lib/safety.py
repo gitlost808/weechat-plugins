@@ -292,10 +292,16 @@ def check_trigger(rest):
         return "/trigger %s is not allowed (allowed: %s)" % (
             sub, ", ".join(TRIGGER_SUBCOMMANDS))
     args = words[1:]
-    if sub in TRIGGER_CHANGES and args:
-        if sub in ("disable", "toggle", "del") and "*" in args[0]:
-            return ("/trigger %s takes a trigger name, not a mask: "
+    if sub in ("disable", "toggle", "del"):
+        # these take several names and -all
+        if any("*" in word or word == "-all" for word in args):
+            return ("/trigger %s takes trigger names, not a mask or -all: "
                     "it could hit the triggers that hide passwords" % sub)
+        for word in args:
+            reason = check_trigger_target(word, sub)
+            if reason:
+                return reason
+    elif sub in TRIGGER_CHANGES and args:
         reason = check_trigger_target(args[0], sub, args[1] if len(args) > 1
                                       else None)
         if reason:
