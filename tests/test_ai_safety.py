@@ -305,6 +305,20 @@ class CheckBodies(Base):
                       refusal("/set irc.look.smart_filter $1"))
 
 
+class CheckServerConnection(Base):
+    def test_where_and_how_a_server_connects_is_left_to_the_user(self):
+        for name in ("addresses", "proxy", "tls", "tls_verify",
+                     "tls_cert", "tls_fingerprint", "tls_priorities"):
+            for server in ("irc.server.libera", "irc.server_default"):
+                self.assertIn("may not be changed",
+                              refusal("/set %s.%s x" % (server, name)))
+                self.assertIn("may not be changed",
+                              refusal("/unset %s.%s" % (server, name)))
+
+    def test_other_server_options_still_work(self):
+        self.assertTrue(allowed("/set irc.server.libera.autojoin #a"))
+
+
 class CheckTriggers(Base):
     """A trigger runs its command when an event happens, with parts of the
     event (a nick, a message) in it: so only commands that show things or

@@ -131,7 +131,8 @@ Proposals are checked first and again on apply:
   and range
 - options holding secrets (passwords, keys, tokens, server `command`) cannot
   be set, and `plugins.var.python.ai.*`, `weechat.plugin.*`, `script.*`,
-  `sec.*`, `relay.*`, `fifo.*`, `exec.*`, `xfer.file.auto_accept*` and
+  `sec.*`, `relay.*`, `fifo.*`, `exec.*`, `xfer.file.auto_accept*`, a server's
+  `addresses`, `proxy` and `tls*` options (where it connects and how safely) and
   `weechat.startup.command_*` cannot be changed
 - `${...}` expressions are limited to formatting (`${color:...}`, `${if:...}`,
   plain names such as `${buffer.name}`): WeeChat can read any option, including

@@ -19,7 +19,11 @@ SENSITIVE_RE = re.compile(r"password|passwd|passphrase|secret|token|api_key"
 # options it may not change: they load code, run commands or reach the API
 DENIED_OPTION_RE = re.compile(r"^(weechat\.plugin\.|weechat\.startup\.command"
                               r"|script\.|sec\.|plugins\.var\.python\.ai\."
-                              r"|relay\.|fifo\.|exec\.|xfer\.file\.auto_accept)")
+                              r"|relay\.|fifo\.|exec\.|xfer\.file\.auto_accept"
+                              # where a server connects and how safely: not
+                              # a matter of how WeeChat looks
+                              r"|irc\.server(_default|\.[^.]+)\."
+                              r"(addresses|proxy|tls\w*|ssl\w*)$)")
 # options that hold what an alias or key binding runs: /set writes them as
 # directly as /alias and /key do, so their values get the same body checks
 ALIAS_OPTION_RE = re.compile(r"^alias\.cmd\.")
