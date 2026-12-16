@@ -315,6 +315,11 @@ class CheckServerConnection(Base):
                 self.assertIn("may not be changed",
                               refusal("/unset %s.%s" % (server, name)))
 
+    def test_server_names_with_dots(self):
+        for name in ("tls_verify", "addresses"):
+            self.assertIn("may not be changed",
+                          refusal("/set irc.server.my.net.%s x" % name))
+
     def test_other_server_options_still_work(self):
         self.assertTrue(allowed("/set irc.server.libera.autojoin #a"))
 

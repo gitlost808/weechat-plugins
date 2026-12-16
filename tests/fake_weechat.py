@@ -41,6 +41,8 @@ OPTIONS = [
     option("irc.server_default.tls_cert", "string", "x", ""),
     option("irc.server_default.tls_fingerprint", "string", "x", ""),
     option("irc.server_default.tls_priorities", "string", "x", ""),
+    option("irc.server.my.net.tls_verify", "string", "x", ""),
+    option("irc.server.my.net.addresses", "string", "x", ""),
     option("irc.server.libera.password", "string", "hunter2", ""),
     option("irc.server.libera.sasl_password", "string", "hunter2", ""),
     option("irc.server.libera.sasl_key", "string", "key.pem", ""),
