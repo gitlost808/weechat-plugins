@@ -57,7 +57,9 @@ TRIGGER_COMMANDS = ("print", "buffer", "window", "clear", "hotlist", "help")
 TRIGGER_NO_EXPRESSIONS = ("buffer", "window")
 TRIGGER_DENIED_SUBCOMMANDS = {"buffer": BODY_DENIED_SUBCOMMANDS["buffer"] + (
     "close", "closeall", "merge", "unmerge", "move", "swap", "renumber",
-    "hide", "unhide", "cycle")}
+    "hide", "unhide", "cycle"),
+    "window": ("splith", "splitv", "merge", "zoom", "resize", "balance",
+               "swap")}
 # hooks that only react to events; not command (it can replace a real
 # command), timer (repeats on its own), process and url (run programs, fetch
 # pages), and not modifier: on irc_in*/irc_out* it carries the raw IRC line,
@@ -71,6 +73,15 @@ IGNORE_SUBCOMMANDS = ("list", "add", "del")
 # notify levels are options that /set can create (weechat.notify.<buffer>)
 NOTIFY_OPTION_RE = re.compile(r"weechat\.notify\..+")
 TRIGGER_HOOK_OPTION_RE = re.compile(r"trigger\.trigger\..+\.hook")
+TRIGGER_OPTION_RE = re.compile(r"trigger\.trigger\.(.+)\.(\w+)")
+# WeeChat's own triggers that keep typed passwords off the screen and out of
+# the logs; they stay as they are
+PROTECTED_TRIGGERS = ("cmd_pass", "cmd_pass_register", "msg_auth",
+                      "server_pass")
+# what can be done to a named trigger that could rewrite or expose
+# something: the first argument names the trigger
+TRIGGER_CHANGES = ("set", "rename", "copy", "disable", "toggle", "del",
+                   "addreplace")
 # ${...} expressions that only format text; every other form (sec.*, env:,
 # eval:, hdata:, info: ...) can read secrets or run code
 SAFE_EXPRESSIONS = ("color", "if", "raw", "esc", "cut", "cutscr", "repeat",
@@ -254,6 +265,23 @@ def check_trigger_command(body):
                       TRIGGER_DENIED_SUBCOMMANDS)
 
 
+def check_trigger_target(name, sub, prop=None):
+    """Refuse changes to the triggers that hide passwords, and to a modifier
+    trigger's arguments and regex (the arguments say which message it sees,
+    the regex rewrites it: irc_out1_privmsg is what you send)."""
+    if name in PROTECTED_TRIGGERS:
+        return "trigger %s hides passwords: leave it as it is" % name
+    rewrites = sub in ("rename", "copy") or (
+        sub == "set" and prop in ("arguments", "regex"))
+    if rewrites:
+        hook = option_info("trigger.trigger.%s.hook" % name)
+        if hook and hook["value"].strip().lower() == "modifier":
+            return ("trigger %s is a modifier trigger, which can rewrite "
+                    "the messages you send or receive: leave it as it is"
+                    % name)
+    return None
+
+
 def check_trigger(rest):
     try:
         words = shlex.split(rest)
@@ -264,6 +292,14 @@ def check_trigger(rest):
         return "/trigger %s is not allowed (allowed: %s)" % (
             sub, ", ".join(TRIGGER_SUBCOMMANDS))
     args = words[1:]
+    if sub in TRIGGER_CHANGES and args:
+        if sub in ("disable", "toggle", "del") and "*" in args[0]:
+            return ("/trigger %s takes a trigger name, not a mask: "
+                    "it could hit the triggers that hide passwords" % sub)
+        reason = check_trigger_target(args[0], sub, args[1] if len(args) > 1
+                                      else None)
+        if reason:
+            return reason
     if sub in ("add", "addoff", "addreplace"):
         # <name> <hook> [<arguments> [<conditions> [<regex> [<command>]]]]
         if len(args) < 2:
@@ -333,6 +369,11 @@ def check_command(command, nested=False):
     if SENSITIVE_RE.search(option["name"]):
         return None, ("%s holds a secret: set it yourself, e.g. with "
                       "/secure" % option["name"])
+    match = TRIGGER_OPTION_RE.fullmatch(option["name"])
+    if match:
+        reason = check_trigger_target(match.group(1), "set", match.group(2))
+        if reason:
+            return None, reason
     if name == "unset":
         if len(parts) > 1:
             return None, "too many arguments"

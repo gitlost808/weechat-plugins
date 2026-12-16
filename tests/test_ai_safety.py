@@ -331,7 +331,7 @@ class CheckTriggers(Base):
                      "/trigger toggle t", "/trigger restart t",
                      "/trigger rename t u", "/trigger copy t u",
                      "/trigger restore t", "/trigger del t",
-                     "/trigger del *"):
+                     "/trigger del t1"):
             self.assertTrue(allowed(text), text)
 
     def test_dangerous_commands_are_refused(self):
@@ -368,6 +368,13 @@ class CheckTriggers(Base):
             self.assertTrue(allowed(
                 '/trigger add t signal x "" "" "%s"' % command), command)
 
+    def test_window_commands_that_change_the_layout_are_refused(self):
+        for command in ("/window splith", "/window splitv 30", "/window merge",
+                        "/window zoom", "/window resize 50", "/window balance",
+                        "/window swap"):
+            self.assertIn("may not run /window", refusal(
+                '/trigger add t signal x "" "" "%s"' % command), command)
+
     def test_buffer_and_window_take_no_expressions_from_the_event(self):
         # "/buffer ${tg_message}" lets the sender pick the subcommand
         for command in ("/buffer ${tg_message}", "/window ${tg_message}",
@@ -376,6 +383,44 @@ class CheckTriggers(Base):
                 '/trigger add t signal x "" "" "%s"' % command), command)
             self.assertIn("may not use ${...}", refusal(
                 '/trigger set t command "%s"' % command), command)
+
+    def test_the_triggers_that_hide_passwords_are_left_alone(self):
+        for name in ("cmd_pass", "cmd_pass_register", "msg_auth",
+                     "server_pass"):
+            for text in ("/trigger disable %s" % name,
+                         "/trigger toggle %s" % name,
+                         "/trigger del %s" % name,
+                         "/trigger rename %s x" % name,
+                         "/trigger copy %s x" % name,
+                         "/trigger set %s enabled off" % name,
+                         "/trigger set %s regex /a/b/" % name,
+                         '/trigger addreplace %s signal x' % name):
+                self.assertIn("hides passwords", refusal(text), text)
+        self.assertTrue(allowed("/trigger enable cmd_pass"))
+        self.assertTrue(allowed("/trigger show cmd_pass"))
+        for text in ("/set trigger.trigger.cmd_pass.enabled off",
+                     "/set trigger.trigger.cmd_pass.arguments x",
+                     "/unset trigger.trigger.cmd_pass.enabled"):
+            self.assertIn("hides passwords", refusal(text), text)
+
+    def test_triggers_cannot_be_deleted_or_disabled_by_mask(self):
+        for text in ("/trigger del *", "/trigger disable *",
+                     "/trigger toggle cmd_*", "/trigger del *pass"):
+            self.assertIn("not a mask", refusal(text), text)
+
+    def test_existing_modifier_triggers_cannot_be_repurposed(self):
+        # t2 is a modifier trigger in the fake: changing what message it
+        # sees and how it rewrites it would rewrite what you send
+        for text in ("/trigger set t2 arguments irc_out1_privmsg",
+                     "/trigger set t2 regex /.*/x/",
+                     "/trigger copy t2 x", "/trigger rename t2 x",
+                     "/set trigger.trigger.t2.arguments irc_out1_privmsg",
+                     "/set trigger.trigger.t2.regex /.*/x/"):
+            self.assertIn("modifier trigger", refusal(text), text)
+        # other properties and other triggers are fine
+        self.assertTrue(allowed("/trigger set t2 enabled off"))
+        self.assertTrue(allowed("/trigger set t1 arguments x"))
+        self.assertTrue(allowed("/trigger copy t1 x"))
 
     def test_the_modifier_hook_is_refused(self):
         # on irc_out1_privmsg and the like its regex rewrites what you send

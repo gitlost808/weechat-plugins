@@ -665,6 +665,17 @@ class ApplyAndUndo(unittest.TestCase):
         config_assistant.apply_proposals("")
         self.assertNotIn("Resulting changes", history[-1]["content"])
 
+    def test_a_command_is_checked_again_when_it_runs(self):
+        # proposed when t2 did not exist, so the check let it through; when
+        # it runs t2 is a modifier trigger (the fake has one), so it is not
+        self.propose("/trigger set t2 arguments irc_out1_privmsg",
+                     "/set irc.look.smart_filter off")
+        snapshot.take = Scripted(state())
+        config_assistant.apply_proposals("all")
+        self.assertIn("modifier trigger", self.printed())
+        self.assertEqual(weechat.recorder.commands,
+                         ["/set irc.look.smart_filter off"])
+
     def test_undoing_a_command_that_is_no_longer_proposed(self):
         self.propose("/set irc.look.smart_filter off")
         on = state({"irc.look.smart_filter": "on"})

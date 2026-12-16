@@ -114,12 +114,18 @@ Proposals are checked first and again on apply:
 - a trigger may only use the hooks `signal`, `hsignal`, `line`, `print` and
   `config`, and its command may only show things (`/print`, `/clear`,
   `/hotlist`, `/help`, and `/buffer` or `/window` without `${...}`, and not
-  `/buffer close`, `merge`, `move` and the like): a trigger runs when
+  `/buffer close`, `merge`, `move`, `/window splith`, `zoom` and the like): a
+  trigger runs when
   something happens, with parts of the event (a nick, a message) in its
   command, and anyone on IRC chooses those, so it may not send messages (that
   would forward what you receive), join or part, or change settings. No
   `modifier` hook (it can rewrite the raw IRC lines you send and receive), no
-  `command`, `timer`, `process` or `url` hooks, no `/trigger default`
+  `command`, `timer`, `process` or `url` hooks, no `/trigger default`; the
+  built-in triggers that keep typed passwords off the screen and out of the
+  logs (`cmd_pass`, `cmd_pass_register`, `msg_auth`, `server_pass`) cannot be
+  changed, disabled or deleted, nor can the arguments or regex of any
+  existing `modifier` trigger, and triggers are not deleted or disabled by
+  mask
 - `/ignore` takes `add`, `del` and `list`
 - `/set` and `/unset` need an existing option and a value of the right type
   and range
