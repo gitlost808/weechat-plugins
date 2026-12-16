@@ -86,5 +86,8 @@ It starts a fresh throwaway headless WeeChat for each scenario in
 `tests/headless_apply.py` (`/ai apply` and `/ai undo` end to end), and prints a
 PASS or FAIL line for each. A setup command that fails counts as a failure.
 
+`tests/run_e2e.sh` runs `/ai config`, `/ai apply` and a follow-up through the real
+HTTP path against `tests/fake_api.py` (scripted replies, not a model).
+
 Add a scenario to `tests/undo_scenarios.py` whenever `ai_lib/snapshot.py` or the
 set of allowed commands changes.

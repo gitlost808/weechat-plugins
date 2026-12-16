@@ -21,7 +21,7 @@ from ai_lib.responses import url_cb  # noqa: E402,F401
 from ai_lib.state import OPTIONS  # noqa: E402
 
 
-if weechat.register("ai", "szt", "0.10.5", "MIT",
+if weechat.register("ai", "szt", "0.10.6", "MIT",
                     "Ask an AI (OpenAI-compatible API) questions, let it help configure WeeChat", "", ""):
     for name, (default, description) in OPTIONS.items():
         if not weechat.config_is_set_plugin(name):

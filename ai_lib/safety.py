@@ -408,8 +408,8 @@ def check_value(option, value):
     kind = option["type"]
     if kind == "boolean" and value.lower() not in ("on", "off", "toggle"):
         return "%s takes on, off or toggle" % option["name"]
-    if kind == "enum" and value not in option["values"].split("|") \
-            and not value.isdigit():
+    # WeeChat takes the names only, not their numbers
+    if kind == "enum" and value not in option["values"].split("|"):
         return "%s takes one of: %s" % (option["name"], option["values"])
     if kind == "integer" and re.fullmatch(r"\d+", value) \
             and not option["min"] <= int(value) <= option["max"]:

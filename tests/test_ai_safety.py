@@ -530,7 +530,8 @@ class CheckIgnoreAndNotify(Base):
                 "/set weechat.notify.irc.libera.#chan %s" % level), level)
         self.assertIn("takes one of", refusal(
             "/set weechat.notify.irc.libera.#chan loud"))
-        self.assertTrue(allowed("/set weechat.notify.irc.libera.#chan 2"))
+        self.assertIn("takes one of", refusal(
+            "/set weechat.notify.irc.libera.#chan 2"))
 
     def test_only_notify_options_may_be_created(self):
         for name in ("weechat.look.nothing", "irc.look.nothing",
@@ -660,7 +661,7 @@ class CheckValue(Base):
 
     def test_enum(self):
         self.assertIsNone(safety.check_value(self.enum, "b"))
-        self.assertIsNone(safety.check_value(self.enum, "2"))   # by index
+        self.assertIsNotNone(safety.check_value(self.enum, "2"))  # no indexes
         self.assertIsNotNone(safety.check_value(self.enum, "d"))
         self.assertIsNotNone(safety.check_value(self.enum, "a|b"))
 
