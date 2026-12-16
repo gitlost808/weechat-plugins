@@ -30,6 +30,16 @@ ln -s "$PWD/ai.py" ~/.local/share/weechat/python/autoload/
 fine (the link is resolved), but copying `ai.py` alone is not: copy `ai_lib/`
 with it.
 
+Upgrading: option defaults are written only when an option is unset, so an
+install from an older version keeps its old `config_prompt` (the model then
+does not know about newer commands such as `/trigger` and `/ignore`). To get
+the current one:
+
+```
+/unset plugins.var.python.ai.config_prompt
+/python reload ai
+```
+
 ## ai.py
 
 ### Setup
