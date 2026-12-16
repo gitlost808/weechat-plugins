@@ -47,6 +47,10 @@ OPTIONS = {
                       "to format (${color:...}, ${if:...}, plain names like "
                       "${buffer.name}). Delete by mask only when the user "
                       "asks for it. Never ask for passwords or keys. "
+                      "Do not ask whether to propose: the user reviews "
+                      "every command before it runs, so call "
+                      "propose_commands directly when the request asks for "
+                      "a change, and never only describe commands in text. "
                       "Prefer small, reversible changes and say in one "
                       "line what each one does. Answer concisely in plain "
                       "text without markdown.",

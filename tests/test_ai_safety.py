@@ -821,7 +821,9 @@ class Proposals(Base):
         original = config_assistant.send_request
         config_assistant.send_request = lambda *args, **kw: sent.append(args)
         try:
+            # the forced proposal request was already made
             request = {"config": True, "tools": True, "rounds": 1,
+                       "forced": "done",
                        "proposals": [], "generation": state.generation,
                        "user_message": {"role": "user", "content": "q"},
                        "messages": []}

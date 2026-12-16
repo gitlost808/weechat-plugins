@@ -228,8 +228,45 @@ class ConfigReplies(Base):
             call("search_options", query="a")]))
         responses.url_cb("2", "", {}, reply(tool_calls=[
             call("search_options", query="b")]))
+        responses.url_cb("3", "", {}, reply(tool_calls=[
+            call("search_options", query="c")]))
         self.assertIn("too many tool-calling rounds", self.printed())
-        self.assertEqual(len(fake_weechat.recorder.urls), 2)
+        self.assertEqual(len(fake_weechat.recorder.urls), 3)
+
+    def test_at_the_round_limit_the_model_must_propose(self):
+        fake_weechat.recorder.config["config_max_rounds"] = "1"
+        self.start()
+        responses.url_cb("1", "", {}, reply(tool_calls=[
+            call("search_options", query="a")]))
+        responses.url_cb("2", "", {}, reply(tool_calls=[
+            call("search_options", query="b")]))
+        self.assertIn("round limit reached", self.printed())
+        forced = self.sent()[2]
+        self.assertEqual(forced["tool_choice"]["function"]["name"],
+                         "propose_commands")
+        self.assertNotIn("tool_choice", self.sent()[1])
+        responses.url_cb("3", "", {}, self.propose_call())
+        later = self.sent()[3]                  # after the proposal
+        self.assertNotIn("tool_choice", later)
+        responses.url_cb("4", "", {}, reply("Proposed."))
+        self.assertEqual([p["command"] for p in proposals],
+                         ["/set irc.look.smart_filter on"])
+        self.assertNotIn("too many tool-calling rounds", self.printed())
+
+    def test_a_forced_request_that_looks_things_up_again_stops(self):
+        fake_weechat.recorder.config["config_max_rounds"] = "1"
+        self.start()
+        for n in "123":
+            responses.url_cb(n, "", {}, reply(tool_calls=[
+                call("search_options", query=n)]))
+        self.assertIn("too many tool-calling rounds", self.printed())
+        self.assertEqual(len(fake_weechat.recorder.urls), 3)
+
+    def propose_call(self):
+        return reply(tool_calls=[call(
+            "propose_commands",
+            commands=[{"command": "/set irc.look.smart_filter on",
+                       "explanation": "x"}])])
 
     def test_error_in_a_config_request(self):
         self.start()
@@ -296,6 +333,21 @@ class ModelDescribesInsteadOfProposing(Base):
         responses.url_cb("3", "", {}, reply("Proposed."))
         self.assertEqual([p["command"] for p in proposals],
                          ["/set irc.look.smart_filter on"])
+
+    def test_a_promise_to_propose_is_asked_for_too(self):
+        for text in ("I'll propose the command to do this. Would you like "
+                     "to proceed?", "Shall I proceed?",
+                     "I will propose a change next.",
+                     "To reduce noise, I propose the following changes:"):
+            fake_weechat.recorder.reset()
+            fake_weechat.recorder.config.update({
+                "base_url": "http://x/v1", "config_tools": "on",
+                "config_max_rounds": "3", "max_history": "10", "timeout": "5"})
+            pending.clear()
+            state.next_request_id = 1
+            config_assistant.config("quiet")
+            responses.url_cb("1", "", {}, reply(text))
+            self.assertEqual(len(fake_weechat.recorder.urls), 2, text)
 
     def test_it_is_not_asked_twice(self):
         config_assistant.config("quiet")

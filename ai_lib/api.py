@@ -18,7 +18,7 @@ def reasoning_param():
 
 
 def send_request(messages, request, error_buffer, error_tags="",
-                 system=None, tools=None):
+                 system=None, tools=None, tool_choice=None):
     """Send messages (after the system prompt); url_cb gets `request`.
 
     system replaces the system_prompt option; tools are offered to the model.
@@ -50,7 +50,9 @@ def send_request(messages, request, error_buffer, error_tags="",
         {"post": "1",
          "postfields": json.dumps(dict(
              {"model": opt("model"), "messages": messages},
-             **(dict(tools=tools, **reasoning_param()) if tools else {}))),
+             **(dict(tools=tools, **reasoning_param(),
+                     **({"tool_choice": tool_choice} if tool_choice else {}))
+                if tools else {}))),
          "httpheader": "\n".join(headers)},
         opt_int("timeout") * 1000,
         "url_cb",

@@ -213,17 +213,29 @@ def config_system(tools):
         "" if tools else NO_TOOLS_NOTE)
 
 
+# an answer that says it will propose something (or asks leave to) instead
+# of doing it
+PROMISE_IN_TEXT = re.compile(
+    r"(?i)\bI(?:'ll| will| would) (?:now )?propose\b|\bI propose\b"
+    r"|\bwould you like (?:me )?to (?:proceed|propose)\b"
+    r"|\bshall I (?:proceed|propose)\b")
 # a command from the allowed set written out in an answer
 COMMAND_IN_TEXT = re.compile(
     r"(?m)(?:^|\s)/(?:set|unset|key|filter|bar|alias|proxy|color|trigger"
     r"|ignore)\s")
 
 
+# at the round limit the model is made to call propose_commands once
+FORCE_PROPOSE = {"type": "function", "function": {"name": "propose_commands"}}
+
+
 def send_config(request):
     tools = request["tools"]
     send_request(request["messages"], request, get_buffer(),
                  system=config_system(tools),
-                 tools=CONFIG_TOOLS if tools else None)
+                 tools=CONFIG_TOOLS if tools else None,
+                 tool_choice=FORCE_PROPOSE if request.get("forced") is True
+                 else None)
 
 
 def config(args):
@@ -254,7 +266,28 @@ def config(args):
 def config_reply(request, message):
     """Handle a reply: run its tool calls, or show the final answer."""
     calls = message.get("tool_calls") or []
-    if calls and request["rounds"] < max(1, opt_int("config_max_rounds")):
+    forced = request.get("forced") is True
+    if forced:
+        request["forced"] = "done"          # one forced request only
+    limit = request["rounds"] >= max(1, opt_int("config_max_rounds"))
+    if calls and limit and not request.get("forced"):
+        # too many lookups and no proposal: ask for the proposal itself
+        request["forced"] = True
+        request["messages"].append({"role": "assistant",
+                                    "content": message.get("content"),
+                                    "tool_calls": calls})
+        for call in calls:
+            request["messages"].append({
+                "role": "tool", "tool_call_id": call.get("id", ""),
+                "content": "round limit reached: no more lookups, call "
+                           "propose_commands now with what you have"})
+        print_lines(get_buffer(), " \t" + weechat.color("darkgray"),
+                    "round limit reached, asking the model to propose now")
+        send_config(request)
+        return
+    if calls and (not limit or (forced and all(
+            call.get("function", {}).get("name") == "propose_commands"
+            for call in calls))):
         request["rounds"] += 1
         request["messages"].append({"role": "assistant",
                                     "content": message.get("content"),
@@ -287,8 +320,10 @@ def config_reply(request, message):
     if request["generation"] != state.generation:
         return
     if (request["tools"] and not request["proposals"]
-            and not request.get("nudged") and COMMAND_IN_TEXT.search(answer)):
-        # some models describe the commands instead of calling
+            and not request.get("nudged")
+            and (COMMAND_IN_TEXT.search(answer)
+                 or PROMISE_IN_TEXT.search(answer))):
+        # some models describe or announce the commands instead of calling
         # propose_commands, which leaves nothing to review and apply: ask
         # once for the real call
         request["nudged"] = True
@@ -298,7 +333,7 @@ def config_reply(request, message):
              "nothing can be reviewed or applied until you call "
              "propose_commands. Call it now with exactly those commands."}]
         print_lines(buffer, " \t" + weechat.color("darkgray"),
-                    "the model listed commands without proposing them, "
+                    "the model did not propose its commands, "
                     "asking it to propose them")
         send_config(request)
         return
