@@ -59,7 +59,8 @@ OPTIONS = {
                            "API with tool calling); off: matching options "
                            "are attached to the request instead"),
     "config_max_rounds": ("5", "most tool-calling rounds per /ai config "
-                               "request"),
+                               "request; at the limit the model is made to "
+                               "propose with what it has"),
     "config_reasoning_effort": ("", "reasoning_effort sent with /ai config "
                                     "requests, e.g. none; empty = not sent "
                                     "until the API refuses tools together "

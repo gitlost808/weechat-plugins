@@ -148,6 +148,12 @@ Proposals are checked first and again on apply:
   left to you; an alias or key may not hide a delete by mask or `/key resetall`
   (running them yourself, or proposing them, is fine: they can be undone)
 
+Weaker models sometimes only describe or announce their commands instead of
+proposing them, or keep looking things up. When an answer lists commands or
+says it will propose them, the model is asked once to call `propose_commands`;
+at the round limit it is made to. A server that rejects the `tool_choice`
+parameter would answer with an HTTP error at the limit instead.
+
 After `/ai apply` the model is told what changed, not just which commands
 ran: the old and new values (secrets hidden as everywhere else), so "make it
 quieter" followed by "a bit less" builds on the real result. At most 40 lines
@@ -198,7 +204,7 @@ All are under `plugins.var.python.ai.`:
 | `summary_prompt` | see `/set` | Instruction used by `/ai summarize` |
 | `config_prompt` | see `/set` | System prompt of `/ai config` |
 | `config_tools` | `on` | `off` for servers without tool calling |
-| `config_max_rounds` | `5` | Most tool-calling rounds per `/ai config` request |
+| `config_max_rounds` | `5` | Most tool-calling rounds per `/ai config` request; at the limit the model is made to call `propose_commands` once with what it has |
 | `config_reasoning_effort` | empty | `reasoning_effort` sent with `/ai config` requests (e.g. `none`) |
 
 Some OpenAI models refuse function tools together with reasoning on the chat
